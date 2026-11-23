@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
@@ -30,6 +29,7 @@ class OrderService {
   // Membuat pesanan melalui Cloud Functions.
   Future<OrderCreationResult> createOrder({
     required List<OrderItem> items,
+    String customerName = '',
   }) async {
     if (items.isEmpty) {
       throw Exception('Pesanan tidak boleh kosong.');
@@ -50,6 +50,7 @@ class OrderService {
           'quantity': item.quantity,
         };
       }).toList(),
+      if (customerName.isNotEmpty) 'customerName': customerName,
     });
 
     final data = result.data;
