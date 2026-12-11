@@ -57,3 +57,6 @@ functions/*.log
 .env
 .env.*
 !.env.example
+
+.vscode/
+android/.kotlin/
