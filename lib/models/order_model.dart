@@ -56,6 +56,7 @@ class OrderModel {
   final String orderNumber;
   final String cashierId;
   final String cashierName;
+  final String customerName;
   final List<OrderItem> items;
   final double totalAmount;
   final String status;
@@ -69,6 +70,7 @@ class OrderModel {
     required this.orderNumber,
     required this.cashierId,
     required this.cashierName,
+    this.customerName = '',
     required this.items,
     required this.totalAmount,
     required this.status,
@@ -87,6 +89,7 @@ class OrderModel {
       orderNumber: map['orderNumber'] ?? '',
       cashierId: map['cashierId'] ?? '',
       cashierName: map['cashierName'] ?? '',
+      customerName: map['customerName'] ?? '',
       items: (map['items'] as List<dynamic>? ?? [])
           .map(
             (item) => OrderItem.fromMap(
@@ -108,6 +111,7 @@ class OrderModel {
       'orderNumber': orderNumber,
       'cashierId': cashierId,
       'cashierName': cashierName,
+      'customerName': customerName,
       'items': items.map((item) => item.toMap()).toList(),
       'totalAmount': totalAmount,
       'status': status,

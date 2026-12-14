@@ -6,6 +6,7 @@ import 'firebase_options.dart';
 import 'utils/app_theme.dart';
 
 import 'screens/auth/auth_wrapper.dart';
+import 'screens/auth/register_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,11 +31,7 @@ class NuTrackApp extends StatelessWidget {
       home: const AuthWrapper(),
 
       routes: {
-        '/register': (context) => const Scaffold(
-          body: Center(
-            child: Text('Register Page sedang dibuat'),
-          ),
-        ),
+        '/register': (context) => const RegisterPage(),
       },
     );
   }

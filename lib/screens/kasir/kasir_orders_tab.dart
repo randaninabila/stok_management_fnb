@@ -2,10 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../../models/order_model.dart';
 import '../../services/order_service.dart';
+import '../../utils/app_colors.dart';
 import 'kasir_theme.dart';
+import 'kasir_widgets.dart';
 
 class KasirOrdersTab extends StatefulWidget {
-  const KasirOrdersTab({super.key});
+  // Dipanggil saat "Tambah Pesanan" ditekan (pindah ke tab Menu).
+  final VoidCallback onAddOrder;
+
+  // Dipanggil saat satu pesanan di daftar ditekan (buka detail).
+  final ValueChanged<OrderModel> onOpenOrder;
+
+  const KasirOrdersTab({
+    super.key,
+    required this.onAddOrder,
+    required this.onOpenOrder,
+  });
 
   @override
   State<KasirOrdersTab> createState() => _KasirOrdersTabState();
@@ -14,193 +26,155 @@ class KasirOrdersTab extends StatefulWidget {
 class _KasirOrdersTabState extends State<KasirOrdersTab> {
   late final Stream<List<OrderModel>> _stream = OrderService().getAllOrders();
 
-  static const _filters = ['Semua', 'Berjalan', 'Selesai', 'Dibatalkan'];
-  String _filter = 'Semua';
+  String _two(int n) => n.toString().padLeft(2, '0');
 
-  bool _matches(OrderModel order) {
-    switch (_filter) {
-      case 'Berjalan':
-        return order.isUnfinished;
-      case 'Selesai':
-        return order.isCompleted;
-      case 'Dibatalkan':
-        return order.isCancelled;
-      default:
-        return true;
-    }
-  }
-
-  String _formatDate(DateTime? date) {
+  // 09.25
+  String _formatTime(DateTime? date) {
     if (date == null) return '-';
     final d = date.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+    return '${_two(d.hour)}.${_two(d.minute)}';
   }
 
-  (Color, Color) _statusColors(String status) {
-    switch (status) {
-      case 'selesai':
-        return (const Color(0xFFDCFCE7), const Color(0xFF166534));
-      case 'diproses':
-        return (const Color(0xFFDBEAFE), const Color(0xFF1E40AF));
-      case 'dibatalkan':
-        return (const Color(0xFFFEE2E2), const Color(0xFF991B1B));
-      default: // menunggu
-        return (const Color(0xFFFEF3C7), const Color(0xFF92400E));
-    }
+  String _orderLabel(OrderModel order) => formatOrderLabel(order.orderNumber);
+
+  int _portions(OrderModel order) {
+    return order.items.fold(0, (sum, item) => sum + item.quantity);
   }
 
-  Widget _statusChip(String status) {
-    final (bg, fg) = _statusColors(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        status,
-        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
+  Widget _orderRow(OrderModel order) {
+    final name = order.customerName.trim().isEmpty
+        ? 'Tanpa nama'
+        : order.customerName.trim();
 
-  void _showDetail(OrderModel order) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        order.orderNumber,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+    return InkWell(
+      onTap: () => widget.onOpenOrder(order),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: AppColors.borderLight, width: 1),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _orderLabel(order),
+                    style: const TextStyle(
+                      color: AppColors.charcoal,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                     ),
-                    _statusChip(order.status),
-                  ],
-                ),
-                const SizedBox(height: 4),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.charcoal,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_portions(order)} porsi · ${_formatTime(order.createdAt)}',
+                    style: const TextStyle(
+                      color: AppColors.subtleText,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 Text(
-                  _formatDate(order.createdAt),
-                  style: const TextStyle(color: KasirColors.textMuted),
-                ),
-                const Divider(height: 24),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: order.items.map((item) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text('${item.quantity}x ${item.menuName}'),
-                            ),
-                            Text(formatRupiah(item.subtotal)),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+                  formatRupiah(order.totalAmount),
+                  style: const TextStyle(
+                    color: AppColors.charcoal,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const Divider(height: 24),
+                const SizedBox(height: 6),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Expanded(
-                      child: Text(
-                        'Total',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    Text(
-                      formatRupiah(order.totalAmount),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    KasirStatusPill(status: order.status),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: AppColors.charcoal,
                     ),
                   ],
                 ),
               ],
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Text(
-              'Pesanan',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: KasirColors.textDark,
-              ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Text(
+            'Daftar Pesanan',
+            style: TextStyle(
+              color: AppColors.charcoal,
+              fontSize: 30,
+              fontWeight: FontWeight.bold,
+              letterSpacing: -0.5,
+              height: 1.2,
             ),
           ),
         ),
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            children: _filters.map((f) {
-              final isSelected = f == _filter;
-              return GestureDetector(
-                onTap: () => setState(() => _filter = f),
-                child: Container(
-                  margin: const EdgeInsets.only(right: 24),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: isSelected
-                        ? const Border(
-                            bottom: BorderSide(
-                              color: KasirColors.green,
-                              width: 2,
-                            ),
-                          )
-                        : null,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Daftar Pesanan',
+                  style: TextStyle(
+                    color: AppColors.charcoal,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
+              ),
+              GestureDetector(
+                onTap: widget.onAddOrder,
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
                   child: Text(
-                    f,
+                    'Tambah Pesanan',
                     style: TextStyle(
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected
-                          ? KasirColors.green
-                          : KasirColors.textMuted,
+                      color: AppColors.evergreen,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-              );
-            }).toList(),
+              ),
+            ],
           ),
         ),
-        const Divider(height: 1, color: KasirColors.border),
         Expanded(
           child: StreamBuilder<List<OrderModel>>(
             stream: _stream,
@@ -222,77 +196,16 @@ class _KasirOrdersTabState extends State<KasirOrdersTab> {
                 return const Center(child: CircularProgressIndicator());
               }
 
-              final orders = (snapshot.data ?? []).where(_matches).toList();
+              final orders = snapshot.data ?? [];
 
               if (orders.isEmpty) {
                 return const Center(child: Text('Belum ada pesanan.'));
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: orders.length,
-                itemBuilder: (context, index) {
-                  final order = orders[index];
-                  final summary = order.items
-                      .map((i) => '${i.quantity}x ${i.menuName}')
-                      .join(', ');
-
-                  return InkWell(
-                    onTap: () => _showDetail(order),
-                    child: Container(
-                      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: KasirColors.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  order.orderNumber,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              _statusChip(order.status),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatDate(order.createdAt),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: KasirColors.textMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            summary,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: KasirColors.textMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            formatRupiah(order.totalAmount),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+                itemBuilder: (context, index) => _orderRow(orders[index]),
               );
             },
           ),

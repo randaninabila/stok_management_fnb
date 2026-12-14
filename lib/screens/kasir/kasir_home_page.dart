@@ -1,23 +1,38 @@
 import 'package:flutter/material.dart';
 
-import '../../services/auth_service.dart';
+import '../../models/order_model.dart';
+import '../../models/user_model.dart';
+import '../../widgets/nutrack_bottom_nav.dart';
 import 'kasir_cart.dart';
 import 'kasir_cart_page.dart';
 import 'kasir_menu_tab.dart';
+import 'kasir_order_detail_page.dart';
 import 'kasir_orders_tab.dart';
+import 'kasir_profile_tab.dart';
 import 'kasir_theme.dart';
+import 'kasir_widgets.dart';
 
-// Cangkang halaman kasir: AppBar, bottom navigation (Menu / Pesanan), dan keranjang.
+// Cangkang halaman kasir: header, bottom navigation (Menu / Pesanan / Profil)
+// dan keranjang.
 class KasirHomePage extends StatefulWidget {
-  const KasirHomePage({super.key});
+  final UserModel user;
+
+  const KasirHomePage({super.key, required this.user});
 
   @override
   State<KasirHomePage> createState() => _KasirHomePageState();
 }
 
 class _KasirHomePageState extends State<KasirHomePage> {
+  static const int _menuTab = 0;
+  static const int _ordersTab = 1;
+  static const int _profileTab = 2;
+
   final KasirCart _cart = KasirCart();
-  int _tabIndex = 0;
+  int _tabIndex = _menuTab;
+
+  // Pesanan yang sedang dibuka detailnya (null = tampilkan daftar).
+  OrderModel? _openedOrder;
 
   @override
   void dispose() {
@@ -38,105 +53,110 @@ class _KasirHomePageState extends State<KasirHomePage> {
 
     // Setelah pesanan dibuat, pindah ke tab Pesanan.
     if (created == true && mounted) {
-      setState(() => _tabIndex = 1);
+      setState(() {
+        _openedOrder = null;
+        _tabIndex = _ordersTab;
+      });
     }
   }
 
-  Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Logout'),
-          content: const Text('Apakah kamu yakin ingin keluar dari akun?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Logout'),
-            ),
-          ],
-        );
-      },
-    );
+  bool get _showingDetail => _tabIndex == _ordersTab && _openedOrder != null;
 
-    if (shouldLogout != true || !mounted) return;
-
-    try {
-      await AuthService().logout();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal logout. Silakan coba lagi.')),
-      );
-    }
-  }
+  void _closeDetail() => setState(() => _openedOrder = null);
 
   @override
   Widget build(BuildContext context) {
+    final detailOpen = _openedOrder != null;
+
     return Theme(
       data: kasirTheme(),
-      child: Scaffold(
-        appBar: AppBar(
-          titleSpacing: 20,
-          title: const Row(
-            children: [
-              // Ganti dengan logo asli kalau sudah ada di assets.
-              Icon(Icons.hexagon_outlined, color: KasirColors.green),
-              SizedBox(width: 8),
-              Text(
-                'Nutrack',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      child: PopScope(
+        // Tombol back Android menutup detail dulu sebelum keluar.
+        canPop: !_showingDetail,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _closeDetail();
+        },
+        child: Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (!_showingDetail)
+                  KasirHeader(
+                    showNotifications: _tabIndex == _profileTab,
+                    onNotificationsPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Belum ada notifikasi.')),
+                      );
+                    },
+                  ),
+                Expanded(
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: [
+                      KasirMenuTab(cart: _cart, onViewCart: _openCart),
+
+                      // Tab Pesanan: daftar (tetap hidup di belakang) + detail.
+                      Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Offstage(
+                            offstage: detailOpen,
+                            child: KasirOrdersTab(
+                              onAddOrder: () =>
+                                  setState(() => _tabIndex = _menuTab),
+                              onOpenOrder: (order) =>
+                                  setState(() => _openedOrder = order),
+                            ),
+                          ),
+                          if (detailOpen)
+                            Positioned.fill(
+                              child: KasirOrderDetailPage(
+                                key: ValueKey(_openedOrder!.id),
+                                order: _openedOrder!,
+                                onBack: _closeDetail,
+                              ),
+                            ),
+                        ],
+                      ),
+
+                      KasirProfileTab(user: widget.user),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: NutrackBottomNav(
+            currentIndex: _tabIndex,
+            onTap: (index) {
+              setState(() {
+                // Ketuk tab Pesanan saat detail terbuka = kembali ke daftar.
+                if (index == _ordersTab && _tabIndex == _ordersTab) {
+                  _openedOrder = null;
+                }
+                _tabIndex = index;
+              });
+            },
+            items: const [
+              NutrackNavItem(
+                label: 'Menu',
+                icon: Icons.local_cafe_outlined,
+                activeIcon: Icons.local_cafe,
+              ),
+              NutrackNavItem(
+                label: 'Pesanan',
+                icon: Icons.assignment_outlined,
+                activeIcon: Icons.assignment,
+              ),
+              NutrackNavItem(
+                label: 'Profil',
+                icon: Icons.person_outline,
+                activeIcon: Icons.person,
               ),
             ],
           ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.notifications_none),
-              tooltip: 'Notifikasi',
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Belum ada notifikasi.')),
-                );
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.logout),
-              tooltip: 'Logout',
-              onPressed: _confirmLogout,
-            ),
-          ],
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, color: KasirColors.border),
-          ),
-        ),
-        body: IndexedStack(
-          index: _tabIndex,
-          children: [
-            KasirMenuTab(cart: _cart, onViewCart: _openCart),
-            const KasirOrdersTab(),
-          ],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (index) => setState(() => _tabIndex = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.local_cafe_outlined),
-              selectedIcon: Icon(Icons.local_cafe, color: KasirColors.green),
-              label: 'Menu',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon:
-                  Icon(Icons.receipt_long, color: KasirColors.green),
-              label: 'Pesanan',
-            ),
-          ],
         ),
       ),
     );

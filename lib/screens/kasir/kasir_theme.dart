@@ -23,6 +23,7 @@ String formatRupiah(num value) {
 ThemeData kasirTheme() {
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Inter',
     colorScheme: ColorScheme.fromSeed(
       seedColor: KasirColors.green,
       primary: KasirColors.green,
@@ -59,4 +60,21 @@ ThemeData kasirTheme() {
       }),
     ),
   );
+}
+
+// "ORD-003" -> "#ORD-003"
+String formatOrderLabel(String orderNumber) {
+  return orderNumber.startsWith('#') ? orderNumber : '#$orderNumber';
+}
+
+// 2 Nov 2026 · 09.10
+String formatOrderDateTime(DateTime? date) {
+  if (date == null) return '-';
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+  final d = date.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.day} ${months[d.month - 1]} ${d.year} · ${two(d.hour)}.${two(d.minute)}';
 }

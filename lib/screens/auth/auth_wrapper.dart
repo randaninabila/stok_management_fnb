@@ -7,6 +7,7 @@ import '../../models/user_model.dart';
 import 'login_page.dart';
 import '../owner/owner_home_page.dart';
 import '../dapur/kitchen_main_navigation_page.dart';
+import '../kasir/kasir_home_page.dart';
 
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
@@ -71,8 +72,10 @@ class AuthWrapper extends StatelessWidget {
               case 'staf dapur':
                 return KitchenMainNavigationPage(user: user);
 
-              case 'staf gudang':
               case 'kasir':
+                return KasirHomePage(user: user);
+
+              case 'staf gudang':
                 return Scaffold(
                   body: Center(
                     child: Text(
