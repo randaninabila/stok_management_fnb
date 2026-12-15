@@ -7,6 +7,8 @@ import '../../models/user_model.dart';
 import 'login_page.dart';
 import '../owner/owner_home_page.dart';
 import '../warehouse/warehouse_home_page.dart';
+import '../dapur/kitchen_main_navigation_page.dart';
+import '../kasir/kasir_home_page.dart';
 
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
@@ -20,9 +22,7 @@ class AuthWrapper extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
+            body: Center(child: CircularProgressIndicator()),
           );
         }
 
@@ -44,9 +44,7 @@ class AuthWrapper extends StatelessWidget {
             if (profileSnapshot.connectionState ==
                 ConnectionState.waiting) {
               return const Scaffold(
-                body: Center(
-                  child: CircularProgressIndicator(),
-                ),
+                body: Center(child: CircularProgressIndicator()),
               );
             }
 
@@ -72,14 +70,10 @@ class AuthWrapper extends StatelessWidget {
                 return const WarehouseHomePage();
 
               case 'staf dapur':
+                return KitchenMainNavigationPage(user: user);
+
               case 'kasir':
-                return Scaffold(
-                  body: Center(
-                    child: Text(
-                      'Halaman ${user.role} belum tersedia.',
-                    ),
-                  ),
-                );
+                return KasirHomePage(user: user);
 
               default:
                 return _buildErrorPage(
@@ -100,10 +94,7 @@ class AuthWrapper extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                message,
-                textAlign: TextAlign.center,
-              ),
+              Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () async {

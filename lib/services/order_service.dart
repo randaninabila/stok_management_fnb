@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
@@ -30,6 +29,7 @@ class OrderService {
   // Membuat pesanan melalui Cloud Functions.
   Future<OrderCreationResult> createOrder({
     required List<OrderItem> items,
+    String customerName = '',
   }) async {
     if (items.isEmpty) {
       throw Exception('Pesanan tidak boleh kosong.');
@@ -50,6 +50,7 @@ class OrderService {
           'quantity': item.quantity,
         };
       }).toList(),
+      if (customerName.isNotEmpty) 'customerName': customerName,
     });
 
     final data = result.data;
@@ -66,6 +67,83 @@ class OrderService {
       orderNumber: data['orderNumber'] as String,
       totalAmount: (data['totalAmount'] as num).toDouble(),
     );
+  }
+
+  // Memulai pengerjaan pesanan oleh Staf Dapur melalui Cloud Functions.
+  Future<Map<String, dynamic>> startProcessingOrder({
+    required String orderId,
+  }) async {
+    if (orderId.trim().isEmpty) {
+      throw ArgumentError('Order ID tidak boleh kosong.');
+    }
+
+    try {
+      final callable = _functions.httpsCallable('startProcessingOrder');
+
+      final result = await callable.call<Map<String, dynamic>>({
+        'orderId': orderId,
+      });
+
+      final data = result.data;
+
+      if (data['success'] != true) {
+        throw Exception(
+          data['message'] ?? 'Gagal memulai pengerjaan pesanan.',
+        );
+      }
+
+      return data;
+    } on FirebaseFunctionsException catch (e) {
+      throw Exception(
+        e.message ?? 'Terjadi kesalahan pada server saat memulai pesanan.',
+      );
+    } catch (e) {
+      if (e is ArgumentError || e is Exception) {
+        rethrow;
+      }
+      throw Exception(
+        'Terjadi kesalahan saat memulai pengerjaan pesanan: $e',
+      );
+    }
+  }
+
+  // Menyelesaikan pesanan oleh Staf Dapur melalui Cloud Functions.
+  // Cloud Function akan mengurangi stok dapur secara atomik sesuai recipeSnapshot.
+  Future<Map<String, dynamic>> completeOrder({
+    required String orderId,
+  }) async {
+    if (orderId.trim().isEmpty) {
+      throw ArgumentError('Order ID tidak boleh kosong.');
+    }
+
+    try {
+      final callable = _functions.httpsCallable('completeOrder');
+
+      final result = await callable.call<Map<String, dynamic>>({
+        'orderId': orderId,
+      });
+
+      final data = result.data;
+
+      if (data['success'] != true) {
+        throw Exception(
+          data['message'] ?? 'Gagal menyelesaikan pesanan.',
+        );
+      }
+
+      return data;
+    } on FirebaseFunctionsException catch (e) {
+      throw Exception(
+        e.message ?? 'Terjadi kesalahan pada server saat menyelesaikan pesanan.',
+      );
+    } catch (e) {
+      if (e is ArgumentError || e is Exception) {
+        rethrow;
+      }
+      throw Exception(
+        'Terjadi kesalahan saat menyelesaikan pesanan: $e',
+      );
+    }
   }
 
   // Mengambil seluruh pesanan secara realtime.

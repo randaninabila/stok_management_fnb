@@ -539,6 +539,73 @@ function updateAlert(
 }
 
 // ======================================================
+// MEMULAI PENGERJAAN PESANAN (STAF DAPUR)
+// ======================================================
+
+export const startProcessingOrder = onCall(
+  { region: REGION },
+  async (request) => {
+    await requireRole(request, ["staf dapur", "owner"]);
+
+    const { orderId } = request.data ?? {};
+    validateText(orderId, "Order ID");
+
+    const orderRef = db.collection("orders").doc(orderId);
+
+    return db.runTransaction(async (transaction) => {
+      const orderSnapshot = await transaction.get(orderRef);
+
+      if (!orderSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Pesanan tidak ditemukan."
+        );
+      }
+
+      const order = orderSnapshot.data()!;
+
+      if (order.status === "diproses") {
+        return {
+          success: true,
+          message: "Pesanan sudah dalam proses pengerjaan.",
+        };
+      }
+
+      if (order.status === "selesai") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Pesanan yang sudah selesai tidak dapat diproses kembali."
+        );
+      }
+
+      if (order.status === "dibatalkan") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Pesanan yang dibatalkan tidak dapat diproses."
+        );
+      }
+
+      if (order.status !== "menunggu") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Hanya pesanan berstatus menunggu yang dapat dimulai."
+        );
+      }
+
+      transaction.update(orderRef, {
+        status: "diproses",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      return {
+        success: true,
+        message: "Pesanan berhasil mulai diproses.",
+      };
+    });
+  }
+);
+
+// ======================================================
 // 1. MENYELESAIKAN PESANAN DAN MENGURANGI STOK
 // ======================================================
 
@@ -546,7 +613,7 @@ function updateAlert(
 export const completeOrder = onCall(
   { region: REGION },
   async (request) => {
-    const actor = await requireRole(request, ["kasir", "owner"]);
+    const actor = await requireRole(request, ["kasir", "owner", "staf dapur"]);
 
     const { orderId } = request.data ?? {};
     validateText(orderId, "Order ID");
@@ -595,6 +662,13 @@ export const completeOrder = onCall(
         throw new HttpsError(
           "failed-precondition",
           "Status pesanan tidak valid."
+        );
+      }
+
+      if (actor.role === "staf dapur" && order.status === "menunggu") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Pesanan harus mulai diproses terlebih dahulu sebelum diselesaikan."
         );
       }
 

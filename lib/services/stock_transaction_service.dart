@@ -10,11 +10,17 @@ class StockTransactionService {
     String functionName,
     Map<String, dynamic> data,
   ) async {
-    final callable = _functions.httpsCallable(functionName);
+    try {
+      final callable = _functions.httpsCallable(functionName);
 
-    final result = await callable.call<Map<String, dynamic>>(data);
+      final result = await callable.call<Map<String, dynamic>>(data);
 
-    return result.data;
+      return result.data;
+    } on FirebaseFunctionsException catch (e) {
+      throw Exception(
+        e.message ?? 'Terjadi kesalahan pada server ($functionName).',
+      );
+    }
   }
 
   // Memastikan jumlah stok harus lebih dari 0.

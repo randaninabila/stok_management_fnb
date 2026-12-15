@@ -9,7 +9,7 @@ class AppTheme {
     scaffoldBackgroundColor:
         AppColors.primaryBackground,
 
-    fontFamily: 'Roboto',
+    fontFamily: 'Inter',
 
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.primaryBackground,
