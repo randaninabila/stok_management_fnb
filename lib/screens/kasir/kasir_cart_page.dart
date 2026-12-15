@@ -21,16 +21,35 @@ class KasirCartPage extends StatefulWidget {
 class _KasirCartPageState extends State<KasirCartPage> {
   final OrderService _orderService = OrderService();
   final TextEditingController _nameController = TextEditingController();
+  final FocusNode _nameFocus = FocusNode();
   bool _isLoading = false;
+  bool _nameError = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (widget.cart.isEmpty || _isLoading) return;
+
+    // Nama pelanggan wajib diisi sebelum pesanan dibayar.
+    final customerName = _nameController.text.trim();
+    if (customerName.isEmpty) {
+      setState(() => _nameError = true);
+      _nameFocus.requestFocus();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Input nama pelanggan terlebih dahulu.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      return;
+    }
 
     final items = widget.cart.lines.map((line) {
       final menu = line.key;
@@ -52,7 +71,7 @@ class _KasirCartPageState extends State<KasirCartPage> {
     try {
       final result = await _orderService.createOrder(
         items: items,
-        customerName: _nameController.text.trim(),
+        customerName: customerName,
       );
 
       widget.cart.clear();
@@ -158,9 +177,18 @@ class _KasirCartPageState extends State<KasirCartPage> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
+                      focusNode: _nameFocus,
+                      onChanged: (value) {
+                        if (_nameError && value.trim().isNotEmpty) {
+                          setState(() => _nameError = false);
+                        }
+                      },
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
+                        hintText: 'Nama pelanggan',
+                        errorText:
+                            _nameError ? 'Nama pelanggan wajib diisi' : null,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 14,
