@@ -5,7 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'utils/app_theme.dart';
 
-import 'screens/auth/auth_wrapper.dart';
+import 'screens/splash/splash_screen.dart';
 import 'screens/auth/register_page.dart';
 
 Future<void> main() async {
@@ -28,7 +28,7 @@ class NuTrackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
 
-      home: const AuthWrapper(),
+      home: const SplashScreen(),
 
       routes: {
         '/register': (context) => const RegisterPage(),
