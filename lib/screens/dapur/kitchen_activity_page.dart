@@ -1,18 +1,25 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../models/kitchen_request_model.dart';
 import '../../models/order_model.dart';
 import '../../models/user_model.dart';
+import '../../services/kitchen_request_service.dart';
+import '../../services/notification_service.dart';
 import '../../services/order_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/date_formatter.dart';
+import '../notifications/notifications_page.dart';
+import 'kitchen_request_form_page.dart';
 import 'widgets/status_pill.dart';
 
 class KitchenActivityPage extends StatefulWidget {
   final UserModel user;
+  final ValueNotifier<Map<String, String?>?>? navigationTrigger;
 
   const KitchenActivityPage({
     super.key,
     required this.user,
+    this.navigationTrigger,
   });
 
   @override
@@ -21,6 +28,11 @@ class KitchenActivityPage extends StatefulWidget {
 
 class _KitchenActivityPageState extends State<KitchenActivityPage> {
   final OrderService _orderService = OrderService();
+  final KitchenRequestService _requestService = KitchenRequestService();
+  final NotificationService _notificationService = NotificationService();
+
+  late Stream<List<KitchenRequestModel>> _requestsStream;
+  late Stream<int> _unreadCountStream;
 
   // Navigation state within Activity Tab:
   // 'menu' | 'orders' | 'order-detail' | 'requests' | 'receipts'
@@ -33,20 +45,41 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
   String _orderStatusFilter = 'Semua';
 
   final TextEditingController _requestSearchController = TextEditingController();
-  // ignore: unused_field
   String _requestSearchQuery = '';
   String _requestStatusFilter = 'Semua';
 
   final TextEditingController _receiptSearchController = TextEditingController();
-  // ignore: unused_field
   String _receiptSearchQuery = '';
   String _receiptStatusFilter = 'Semua';
 
-  bool _hasUnreadNotification = true;
   bool _isProcessingAction = false;
 
   @override
+  void initState() {
+    super.initState();
+    _requestsStream = _requestService.getAllRequests();
+    _unreadCountStream = _notificationService.getUnreadCount(widget.user.uid);
+    widget.navigationTrigger?.addListener(_handleNavigationTrigger);
+  }
+
+  void _handleNavigationTrigger() {
+    final payload = widget.navigationTrigger?.value;
+    if (payload == null || !mounted) return;
+    final view = payload['view'];
+    final statusFilter = payload['statusFilter'];
+    setState(() {
+      if (view != null && view.isNotEmpty) {
+        _activeView = view;
+      }
+      if (view == 'orders' && statusFilter != null) {
+        _orderStatusFilter = statusFilter;
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    widget.navigationTrigger?.removeListener(_handleNavigationTrigger);
     _orderSearchController.dispose();
     _requestSearchController.dispose();
     _receiptSearchController.dispose();
@@ -126,59 +159,79 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
           ),
           const SizedBox(height: 18),
 
-          // 2. Notice Banner (Notifikasi aktivitas baru)
-          if (_hasUnreadNotification) ...[
-            InkWell(
-              onTap: () {
-                setState(() {
-                  _hasUnreadNotification = false;
-                });
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: AppColors.statusSuccessBg,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      CupertinoIcons.bell_fill,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+          // 2. Notice Banner (Notifikasi belum dibaca dari Firestore)
+          StreamBuilder<int>(
+            stream: _unreadCountStream,
+            builder: (context, snapshot) {
+              final unreadCount = snapshot.data ?? 0;
+              if (unreadCount <= 0) return const SizedBox.shrink();
+
+              return Column(
+                children: [
+                  InkWell(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => NotificationsPage(
+                            userRole: widget.user.role,
+                          ),
+                        ),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: AppColors.statusSuccessBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            'Aktivitas baru tersedia',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
+                          const Icon(
+                            CupertinoIcons.bell_fill,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$unreadCount notifikasi belum dibaca',
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Ketuk untuk membuka daftar notifikasi',
+                                  style: TextStyle(
+                                    color: AppColors.subtleText,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Ketuk untuk menandai notifikasi telah dibaca',
-                            style: TextStyle(
-                              color: AppColors.subtleText,
-                              fontSize: 11,
-                            ),
+                          const Icon(
+                            CupertinoIcons.chevron_right,
+                            color: AppColors.primary,
+                            size: 16,
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              );
+            },
+          ),
 
           // 3. Section Title
           const Text(
@@ -834,10 +887,18 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
   // VIEW 4: PERMINTAAN BAHAN (.requests)
   // ==========================================
   Widget _buildRequestsView() {
-    const statuses = ['Semua', 'Menunggu', 'Disetujui', 'Ditolak', 'Dibatalkan'];
+    const statuses = [
+      'Semua',
+      'Menunggu',
+      'Dikirim',
+      'Diterima',
+      'Ditolak',
+      'Dibatalkan',
+    ];
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -849,12 +910,12 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
               Expanded(
                 child: _buildPageHeaderWithBack(
                   title: 'Permintaan Bahan',
-                  subtitle: 'Pantau kebutuhan bahan dapur',
+                  subtitle: 'Pantau kebutuhan bahan dapur ke gudang',
                   onBack: _goBack,
                 ),
               ),
               InkWell(
-                onTap: _showRequestFormDialog,
+                onTap: _openRequestForm,
                 borderRadius: BorderRadius.circular(100),
                 child: Container(
                   width: 42,
@@ -892,10 +953,172 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
           ),
           const SizedBox(height: 16),
 
-          // Empty state sesuai Figma
-          _buildEmptyState(
-            message: 'Permintaan tidak ditemukan',
-            description: 'Belum ada pengajuan kebutuhan bahan dapur yang tercatat.',
+          StreamBuilder<List<KitchenRequestModel>>(
+            stream: _requestsStream,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: CupertinoActivityIndicator(radius: 14),
+                  ),
+                );
+              }
+              if (snapshot.hasError) {
+                return _buildEmptyState(
+                  message: 'Gagal memuat permintaan',
+                  description: 'Terjadi kesalahan saat membaca data permintaan bahan.',
+                );
+              }
+
+              final allRequests = snapshot.data ?? [];
+              final query = _requestSearchQuery.trim().toLowerCase();
+              final filtered = allRequests.where((req) {
+                final matchesQuery = query.isEmpty ||
+                    req.itemName.toLowerCase().contains(query) ||
+                    req.requestNumber.toLowerCase().contains(query);
+                if (!matchesQuery) return false;
+                if (_requestStatusFilter == 'Semua') return true;
+                return req.status.toLowerCase() ==
+                    _requestStatusFilter.toLowerCase();
+              }).toList();
+
+              if (filtered.isEmpty) {
+                return _buildEmptyState(
+                  message: 'Permintaan tidak ditemukan',
+                  description: allRequests.isEmpty
+                      ? 'Belum ada pengajuan kebutuhan bahan dapur yang tercatat.'
+                      : 'Coba ubah kata kunci pencarian atau filter status.',
+                );
+              }
+
+              return Column(
+                children: filtered.map(_buildKitchenRequestCard).toList(),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKitchenRequestCard(KitchenRequestModel req) {
+    final qtyDisplay = req.quantity % 1 == 0
+        ? req.quantity.toInt().toString()
+        : req.quantity.toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.mistGray,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      req.itemName,
+                      style: const TextStyle(
+                        color: AppColors.charcoal,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${req.requestNumber} · $qtyDisplay ${req.unit}',
+                      style: const TextStyle(
+                        color: AppColors.subtleText,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusPill(status: req.status),
+            ],
+          ),
+          if (req.notes.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Catatan: ${req.notes}',
+              style: const TextStyle(
+                color: AppColors.subtleText,
+                fontSize: 12,
+              ),
+            ),
+          ],
+          if ((req.processNotes ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Info Gudang: ${req.processNotes}',
+              style: TextStyle(
+                color: req.isRejected
+                    ? AppColors.statusError
+                    : AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                formatOrderDateTime(req.createdAt),
+                style: const TextStyle(
+                  color: AppColors.mutedGray,
+                  fontSize: 11,
+                ),
+              ),
+              if (req.isWaiting)
+                TextButton(
+                  onPressed: _isProcessingAction
+                      ? null
+                      : () => _cancelKitchenRequest(req),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.statusError,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Batalkan',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              if (req.isSent && !req.stockReceived)
+                TextButton(
+                  onPressed: _isProcessingAction
+                      ? null
+                      : () => _navigateTo('receipts'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Konfirmasi Penerimaan →',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -906,10 +1129,11 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
   // VIEW 5: PENERIMAAN BAHAN (.receipts)
   // ==========================================
   Widget _buildReceiptsView() {
-    const statuses = ['Semua', 'Menunggu', 'Diterima'];
+    const statuses = ['Semua', 'Dikirim', 'Diterima'];
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -924,7 +1148,7 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
           // Search & Filter
           _buildSearchBox(
             controller: _receiptSearchController,
-            hintText: 'Cari nomor atau pengirim',
+            hintText: 'Cari nomor, bahan, atau pengirim',
             onChanged: (val) => setState(() => _receiptSearchQuery = val),
           ),
           const SizedBox(height: 10),
@@ -935,11 +1159,153 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
           ),
           const SizedBox(height: 16),
 
-          // Empty state sesuai Figma
-          _buildEmptyState(
-            message: 'Pengiriman tidak ditemukan',
-            description: 'Belum ada kiriman bahan dari Gudang yang perlu dikonfirmasi.',
+          StreamBuilder<List<KitchenRequestModel>>(
+            stream: _requestsStream,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: CupertinoActivityIndicator(radius: 14),
+                  ),
+                );
+              }
+              if (snapshot.hasError) {
+                return _buildEmptyState(
+                  message: 'Gagal memuat kiriman',
+                  description: 'Terjadi kesalahan saat membaca data penerimaan bahan.',
+                );
+              }
+
+              final shipmentList = (snapshot.data ?? [])
+                  .where((req) => req.isSent || req.isReceived)
+                  .toList();
+              final query = _receiptSearchQuery.trim().toLowerCase();
+              final filtered = shipmentList.where((req) {
+                final matchesQuery = query.isEmpty ||
+                    req.itemName.toLowerCase().contains(query) ||
+                    req.requestNumber.toLowerCase().contains(query) ||
+                    (req.processedByName ?? '').toLowerCase().contains(query);
+                if (!matchesQuery) return false;
+                if (_receiptStatusFilter == 'Semua') return true;
+                return req.status.toLowerCase() ==
+                    _receiptStatusFilter.toLowerCase();
+              }).toList();
+
+              if (filtered.isEmpty) {
+                return _buildEmptyState(
+                  message: 'Pengiriman tidak ditemukan',
+                  description: shipmentList.isEmpty
+                      ? 'Belum ada kiriman bahan dari Gudang yang perlu dikonfirmasi.'
+                      : 'Coba ubah kata kunci pencarian atau filter status.',
+                );
+              }
+
+              return Column(
+                children: filtered.map(_buildReceiptCard).toList(),
+              );
+            },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReceiptCard(KitchenRequestModel req) {
+    final qtyDisplay = req.quantity % 1 == 0
+        ? req.quantity.toInt().toString()
+        : req.quantity.toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.mistGray,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      req.itemName,
+                      style: const TextStyle(
+                        color: AppColors.charcoal,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${req.requestNumber} · $qtyDisplay ${req.unit}',
+                      style: const TextStyle(
+                        color: AppColors.subtleText,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusPill(status: req.status),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Dikirim oleh: ${req.processedByName ?? 'Staf Gudang'} · ${formatOrderDateTime(req.sentAt ?? req.updatedAt)}',
+            style: const TextStyle(
+              color: AppColors.subtleText,
+              fontSize: 12,
+            ),
+          ),
+          if ((req.processNotes ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Catatan Gudang: ${req.processNotes}',
+              style: const TextStyle(
+                color: AppColors.subtleText,
+                fontSize: 12,
+              ),
+            ),
+          ],
+          if (req.isReceived && req.receivedAt != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Diterima oleh: ${req.receivedByName ?? 'Staf Dapur'} · ${formatOrderDateTime(req.receivedAt)}',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          if (req.isSent && !req.stockReceived) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 42,
+              child: ElevatedButton.icon(
+                onPressed: _isProcessingAction
+                    ? null
+                    : () => _confirmKitchenReceipt(req),
+                icon: const Icon(CupertinoIcons.checkmark_circle, size: 18),
+                label: const Text('Konfirmasi Bahan Diterima'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1296,45 +1662,144 @@ class _KitchenActivityPageState extends State<KitchenActivityPage> {
     }
   }
 
-  void _showRequestFormDialog() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: const Text(
-            'Form Pengajuan Bahan',
-            style: TextStyle(
-              color: AppColors.charcoal,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-          content: const Text(
-            'Ajukan kebutuhan bahan kepada Gudang Utama.\n\nFormulir input permintaan bahan secara langsung akan terhubung dengan alur restock gudang.',
-            style: TextStyle(
-              color: AppColors.subtleText,
-              fontSize: 14,
-              height: 1.4,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Tutup',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+  Future<void> _openRequestForm() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const KitchenRequestFormPage(),
+      ),
     );
+  }
+
+  Future<void> _cancelKitchenRequest(KitchenRequestModel req) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        title: const Text(
+          'Batalkan Permintaan?',
+          style: TextStyle(
+            color: AppColors.charcoal,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        content: Text(
+          'Permintaan ${req.requestNumber} (${req.itemName}) akan dibatalkan.',
+          style: const TextStyle(color: AppColors.subtleText, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Tidak',
+              style: TextStyle(color: AppColors.subtleText),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.statusError,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+    setState(() => _isProcessingAction = true);
+    try {
+      await _requestService.cancelKitchenRequest(requestId: req.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permintaan bahan berhasil dibatalkan.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.statusError,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isProcessingAction = false);
+    }
+  }
+
+  Future<void> _confirmKitchenReceipt(KitchenRequestModel req) async {
+    final qtyDisplay = req.quantity % 1 == 0
+        ? req.quantity.toInt().toString()
+        : req.quantity.toString();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        title: const Text(
+          'Konfirmasi Penerimaan Bahan?',
+          style: TextStyle(
+            color: AppColors.charcoal,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        content: Text(
+          'Stok Dapur untuk ${req.itemName} akan bertambah sebesar $qtyDisplay ${req.unit}. Pastikan bahan sudah diterima secara fisik.',
+          style: const TextStyle(color: AppColors.subtleText, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.subtleText),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Ya, Sudah Diterima'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+    setState(() => _isProcessingAction = true);
+    try {
+      await _requestService.confirmKitchenReceipt(requestId: req.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Penerimaan dikonfirmasi. Stok Dapur telah bertambah.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.statusError,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isProcessingAction = false);
+    }
   }
 }

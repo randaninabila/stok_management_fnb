@@ -38,6 +38,7 @@ class StatusPill extends StatelessWidget {
       case 'menipis':
       case 'menunggu':
       case 'diproses':
+      case 'dikirim':
       default:
         bgColor = AppColors.statusWarningBg;
         textColor = AppColors.statusWarningText;

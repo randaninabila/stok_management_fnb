@@ -203,7 +203,8 @@ export const createOrder = onCall(
   async (request) => {
     const actor = await requireRole(request, ["kasir"]);
 
-    const { items } = request.data ?? {};
+    const { items, customerName = "" } = request.data ?? {};
+    validateOptionalText(customerName, "Nama pelanggan");
 
     if (!Array.isArray(items) || items.length === 0) {
       throw new HttpsError(
@@ -425,11 +426,18 @@ export const createOrder = onCall(
         totalAmount += subtotal;
       }
 
+      const kitchenRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf dapur"]
+      );
+
       // Simpan pesanan setelah seluruh data berhasil divalidasi.
       transaction.set(orderRef, {
         orderNumber,
         cashierId: actor.uid,
         cashierName: actor.name,
+        customerName:
+          typeof customerName === "string" ? customerName.trim() : "",
         items: preparedItems,
         totalAmount,
         status: "menunggu",
@@ -437,6 +445,22 @@ export const createOrder = onCall(
         createdAt: FieldValue.serverTimestamp(),
         completedAt: null,
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const totalPortions = preparedItems.reduce(
+        (sum, item) => sum + Number(item.quantity ?? 0),
+        0
+      );
+
+      notifyRecipients(transaction, kitchenRecipients, {
+        title: "Pesanan Baru Masuk",
+        body: `Pesanan ${orderNumber} (${totalPortions} porsi) menunggu diproses dapur.`,
+        type: "order_new",
+        referenceType: "order",
+        referenceId: orderRef.id,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -479,6 +503,104 @@ function addMovement(
 }
 
 // ======================================================
+// PENGELOLAAN NOTIFIKASI BACKEND
+// ======================================================
+
+type ActiveRecipient = {
+  uid: string;
+  role: string;
+};
+
+type NotificationPayload = {
+  recipientUid: string;
+  recipientRole: string;
+  title: string;
+  body: string;
+  type: string;
+  referenceType: string;
+  referenceId: string;
+  createdBy: string;
+  createdByName: string;
+};
+
+async function getActiveRecipientsByRoles(
+  transaction: FirebaseFirestore.Transaction,
+  roles: string[]
+): Promise<ActiveRecipient[]> {
+  // Query hanya berdasarkan isActive agar tidak membutuhkan composite index.
+  const query = db.collection("users").where("isActive", "==", true);
+  const snapshot = await transaction.get(query);
+  const recipients: ActiveRecipient[] = [];
+
+  for (const doc of snapshot.docs) {
+    const data = doc.data();
+    const role = String(data.role ?? "");
+    if (roles.includes(role)) {
+      recipients.push({
+        uid: doc.id,
+        role,
+      });
+    }
+  }
+
+  return recipients;
+}
+
+function addNotification(
+  transaction: FirebaseFirestore.Transaction,
+  payload: NotificationPayload
+) {
+  const ref = db.collection("notifications").doc();
+
+  transaction.set(ref, {
+    recipientUid: payload.recipientUid,
+    recipientRole: payload.recipientRole,
+    title: payload.title,
+    body: payload.body,
+    type: payload.type,
+    referenceType: payload.referenceType,
+    referenceId: payload.referenceId,
+    isRead: false,
+    readAt: null,
+    createdBy: payload.createdBy,
+    createdByName: payload.createdByName,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+function notifyRecipients(
+  transaction: FirebaseFirestore.Transaction,
+  recipients: ActiveRecipient[],
+  options: Omit<NotificationPayload, "recipientUid" | "recipientRole"> & {
+    excludeUid?: string;
+  }
+) {
+  const seen = new Set<string>();
+
+  for (const recipient of recipients) {
+    if (options.excludeUid && recipient.uid === options.excludeUid) {
+      continue;
+    }
+    if (seen.has(recipient.uid)) {
+      continue;
+    }
+    seen.add(recipient.uid);
+
+    addNotification(transaction, {
+      recipientUid: recipient.uid,
+      recipientRole: recipient.role,
+      title: options.title,
+      body: options.body,
+      type: options.type,
+      referenceType: options.referenceType,
+      referenceId: options.referenceId,
+      createdBy: options.createdBy,
+      createdByName: options.createdByName,
+    });
+  }
+}
+
+// ======================================================
 // PENGELOLAAN ALERT STOK
 // ======================================================
 
@@ -489,7 +611,7 @@ function updateAlert(
   location: string,
   newQuantity: number,
   alertSnapshot: DocumentSnapshot
-) {
+): boolean {
   const minimumStock = Number(item.minimumStock ?? 0);
   const isLow = newQuantity <= minimumStock;
 
@@ -516,7 +638,7 @@ function updateAlert(
     }
 
     transaction.set(ref, alertData, { merge: true });
-    return;
+    return !wasActive;
   }
 
   // Jangan membuat dokumen alert resolved jika
@@ -536,6 +658,8 @@ function updateAlert(
       { merge: true }
     );
   }
+
+  return false;
 }
 
 // ======================================================
@@ -545,7 +669,7 @@ function updateAlert(
 export const startProcessingOrder = onCall(
   { region: REGION },
   async (request) => {
-    await requireRole(request, ["staf dapur", "owner"]);
+    const actor = await requireRole(request, ["staf dapur", "owner"]);
 
     const { orderId } = request.data ?? {};
     validateText(orderId, "Order ID");
@@ -554,6 +678,10 @@ export const startProcessingOrder = onCall(
 
     return db.runTransaction(async (transaction) => {
       const orderSnapshot = await transaction.get(orderRef);
+      const ownerRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["owner"]
+      );
 
       if (!orderSnapshot.exists) {
         throw new HttpsError(
@@ -595,6 +723,17 @@ export const startProcessingOrder = onCall(
       transaction.update(orderRef, {
         status: "diproses",
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      notifyRecipients(transaction, ownerRecipients, {
+        title: "Pesanan Mulai Diproses",
+        body: `Pesanan ${order.orderNumber ?? orderId} sedang diproses oleh ${actor.name || "Staf Dapur"}.`,
+        type: "order_processing",
+        referenceType: "order",
+        referenceId: orderId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -821,6 +960,11 @@ export const completeOrder = onCall(
         });
       }
 
+      const alertRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["owner", "staf dapur"]
+      );
+
       for (const entry of snapshots) {
         const newQuantity =
           Number(entry.stock.quantity) - entry.item.quantity;
@@ -837,7 +981,7 @@ export const completeOrder = onCall(
           updatedAt: FieldValue.serverTimestamp(),
         });
 
-        updateAlert(
+        const alertTriggered = updateAlert(
           transaction,
           entry.stockAlertRef,
           entry.stock,
@@ -845,6 +989,21 @@ export const completeOrder = onCall(
           newQuantity,
           entry.alertSnapshot
         );
+
+        if (alertTriggered) {
+          notifyRecipients(transaction, alertRecipients, {
+            title:
+              newQuantity <= 0
+                ? "Stok Dapur Habis"
+                : "Stok Dapur Menipis",
+            body: `${entry.item.itemName} di Dapur tersisa ${newQuantity} ${entry.item.unit}.`,
+            type: "stock_alert",
+            referenceType: "stock_alert",
+            referenceId: entry.stockAlertRef.id,
+            createdBy: actor.uid,
+            createdByName: actor.name,
+          });
+        }
 
         addMovement(transaction, {
           itemId: entry.item.itemId,
@@ -864,6 +1023,21 @@ export const completeOrder = onCall(
         stockDeducted: true,
         completedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const ownerRecipients = alertRecipients.filter(
+        (r) => r.role === "owner"
+      );
+
+      notifyRecipients(transaction, ownerRecipients, {
+        title: "Pesanan Selesai Diproses",
+        body: `Pesanan ${order.orderNumber ?? orderId} telah selesai dan stok Dapur telah diperbarui.`,
+        type: "order_completed",
+        referenceType: "order",
+        referenceId: orderId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -1372,6 +1546,11 @@ export const createPurchaseRequest = onCall(
         );
       }
 
+      const ownerRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["owner"]
+      );
+
       const requestNumber =
         `PB-${Date.now()}-${requestRef.id.substring(0, 5).toUpperCase()}`;
 
@@ -1391,6 +1570,17 @@ export const createPurchaseRequest = onCall(
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
         approvedAt: null,
+      });
+
+      notifyRecipients(transaction, ownerRecipients, {
+        title: "Pengajuan Pembelian Baru",
+        body: `${actor.name || "Staf Gudang"} mengajukan pembelian ${ingredient.name} (${quantity} ${ingredient.unit}).`,
+        type: "purchase_request_new",
+        referenceType: "purchase_request",
+        referenceId: requestRef.id,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -1426,6 +1616,10 @@ export const approvePurchaseRequest = onCall(
 
     return db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(purchaseRef);
+      const warehouseRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf gudang"]
+      );
 
       if (!snapshot.exists) {
         throw new HttpsError(
@@ -1450,6 +1644,25 @@ export const approvePurchaseRequest = onCall(
         approvalNotes,
         approvedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const targetRecipients = warehouseRecipients.filter(
+        (r) =>
+          r.uid === purchase.requestedBy ||
+          purchase.requestedBy == null
+      );
+      const notifyTargets =
+        targetRecipients.length > 0 ? targetRecipients : warehouseRecipients;
+
+      notifyRecipients(transaction, notifyTargets, {
+        title: "Pengajuan Pembelian Disetujui",
+        body: `Pengajuan ${purchase.itemName} (${purchase.quantity} ${purchase.unit}) telah disetujui Owner.`,
+        type: "purchase_request_approved",
+        referenceType: "purchase_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -1479,6 +1692,10 @@ export const rejectPurchaseRequest = onCall(
 
     return db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(purchaseRef);
+      const warehouseRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf gudang"]
+      );
 
       if (!snapshot.exists) {
         throw new HttpsError(
@@ -1502,6 +1719,25 @@ export const rejectPurchaseRequest = onCall(
         approvedByName: actor.name,
         approvalNotes,
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const targetRecipients = warehouseRecipients.filter(
+        (r) =>
+          r.uid === purchase.requestedBy ||
+          purchase.requestedBy == null
+      );
+      const notifyTargets =
+        targetRecipients.length > 0 ? targetRecipients : warehouseRecipients;
+
+      notifyRecipients(transaction, notifyTargets, {
+        title: "Pengajuan Pembelian Ditolak",
+        body: `Pengajuan ${purchase.itemName} ditolak: ${approvalNotes}`,
+        type: "purchase_request_rejected",
+        referenceType: "purchase_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
       });
 
       return {
@@ -1569,6 +1805,10 @@ export const receivePurchase = onCall(
 
       const stockSnapshot = await transaction.get(stockRef);
       const alertSnapshot = await transaction.get(stockAlertRef);
+      const ownerRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["owner"]
+      );
 
       if (!stockSnapshot.exists) {
         throw new HttpsError(
@@ -1620,10 +1860,638 @@ export const receivePurchase = onCall(
         referenceId: requestId,
       });
 
+      notifyRecipients(transaction, ownerRecipients, {
+        title: "Barang Pembelian Diterima",
+        body: `${purchase.itemName} (${quantity} ${purchase.unit}) telah masuk ke stok Gudang Utama.`,
+        type: "purchase_received",
+        referenceType: "purchase_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
       return {
         success: true,
         message: "Barang diterima dan stok berhasil ditambahkan.",
       };
     });
+  }
+);
+
+// ======================================================
+// 8. PERMINTAAN BAHAN DAPUR KE GUDANG (KITCHEN REQUESTS)
+// ======================================================
+
+export const createKitchenRequest = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, ["staf dapur", "owner"]);
+
+    const { itemId, quantity, notes = "" } = request.data ?? {};
+
+    validateText(itemId, "Item ID");
+    validateOptionalText(notes, "Catatan");
+
+    if (
+      typeof quantity !== "number" ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0
+    ) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Jumlah permintaan harus berupa angka lebih dari 0."
+      );
+    }
+
+    const ingredientRef = db.collection("ingredients").doc(itemId);
+    const reqRef = db.collection("kitchen_requests").doc();
+
+    return db.runTransaction(async (transaction) => {
+      const ingredientSnapshot = await transaction.get(ingredientRef);
+      const warehouseRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf gudang"]
+      );
+
+      if (!ingredientSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Bahan atau barang tidak ditemukan."
+        );
+      }
+
+      const ingredient = ingredientSnapshot.data()!;
+
+      if (ingredient.isActive !== true) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Bahan atau barang sudah tidak aktif."
+        );
+      }
+
+      const requestNumber =
+        `PD-${Date.now()}-${reqRef.id.substring(0, 5).toUpperCase()}`;
+
+      transaction.set(reqRef, {
+        requestNumber,
+        itemId,
+        itemName: ingredient.name,
+        quantity,
+        unit: ingredient.unit,
+        notes: typeof notes === "string" ? notes.trim() : "",
+        status: "menunggu",
+        stockSent: false,
+        stockReceived: false,
+        requestedBy: actor.uid,
+        requestedByName: actor.name,
+        processedBy: null,
+        processedByName: null,
+        processNotes: null,
+        receivedBy: null,
+        receivedByName: null,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+        sentAt: null,
+        receivedAt: null,
+      });
+
+      notifyRecipients(transaction, warehouseRecipients, {
+        title: "Permintaan Bahan Dapur",
+        body: `${actor.name || "Staf Dapur"} meminta ${ingredient.name} (${quantity} ${ingredient.unit}).`,
+        type: "kitchen_request_new",
+        referenceType: "kitchen_request",
+        referenceId: reqRef.id,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
+      return {
+        success: true,
+        requestId: reqRef.id,
+        requestNumber,
+        message: "Permintaan bahan berhasil dikirim ke Gudang.",
+      };
+    });
+  }
+);
+
+export const sendKitchenRequest = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, ["staf gudang", "owner"]);
+
+    const { requestId, processNotes = "" } = request.data ?? {};
+    validateText(requestId, "Request ID");
+    validateOptionalText(processNotes, "Catatan pengiriman");
+
+    const reqRef = db.collection("kitchen_requests").doc(requestId);
+
+    return db.runTransaction(async (transaction) => {
+      const reqSnapshot = await transaction.get(reqRef);
+
+      if (!reqSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Permintaan bahan tidak ditemukan."
+        );
+      }
+
+      const reqData = reqSnapshot.data()!;
+
+      if (reqData.status === "dikirim" && reqData.stockSent === true) {
+        return {
+          success: true,
+          message: "Permintaan bahan ini sudah dikirim ke Dapur.",
+        };
+      }
+
+      if (reqData.stockSent === true) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Stok Gudang untuk permintaan ini sudah pernah dikirim."
+        );
+      }
+
+      if (reqData.status !== "menunggu") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Hanya permintaan berstatus menunggu yang dapat dikirim."
+        );
+      }
+
+      validateText(reqData.itemId, "Item ID");
+      validateText(reqData.itemName, "Nama bahan");
+      validateText(reqData.unit, "Satuan");
+
+      const quantity = Number(reqData.quantity);
+      validateQuantity(quantity);
+
+      const gudangRef = inventoryRef(reqData.itemId, "Gudang Utama");
+      const gudangAlertRef = alertRef(reqData.itemId, "Gudang Utama");
+
+      const gudangSnapshot = await transaction.get(gudangRef);
+      const gudangAlertSnapshot = await transaction.get(gudangAlertRef);
+      const recipients = await getActiveRecipientsByRoles(transaction, [
+        "staf dapur",
+        "staf gudang",
+        "owner",
+      ]);
+
+      if (!gudangSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          `Stok ${reqData.itemName} di Gudang Utama tidak ditemukan.`
+        );
+      }
+
+      const gudangStock = gudangSnapshot.data()!;
+      validateStockData(gudangStock, reqData.itemId, reqData.unit);
+
+      const newGudangQty = Number(gudangStock.quantity) - quantity;
+      if (newGudangQty < 0) {
+        throw new HttpsError(
+          "failed-precondition",
+          `Stok ${reqData.itemName} di Gudang Utama tidak mencukupi (tersedia ${gudangStock.quantity} ${gudangStock.unit}).`
+        );
+      }
+
+      // Kurangi stok Gudang Utama; stok Dapur baru bertambah setelah dikonfirmasi Dapur.
+      transaction.update(gudangRef, {
+        quantity: newGudangQty,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const alertTriggered = updateAlert(
+        transaction,
+        gudangAlertRef,
+        gudangStock,
+        "Gudang Utama",
+        newGudangQty,
+        gudangAlertSnapshot
+      );
+
+      if (alertTriggered) {
+        const alertTargets = recipients.filter(
+          (r) => r.role === "owner" || r.role === "staf gudang"
+        );
+        notifyRecipients(transaction, alertTargets, {
+          title:
+            newGudangQty <= 0
+              ? "Stok Gudang Habis"
+              : "Stok Gudang Menipis",
+          body: `${reqData.itemName} di Gudang Utama tersisa ${newGudangQty} ${reqData.unit}.`,
+          type: "stock_alert",
+          referenceType: "stock_alert",
+          referenceId: gudangAlertRef.id,
+          createdBy: actor.uid,
+          createdByName: actor.name,
+        });
+      }
+
+      addMovement(transaction, {
+        itemId: reqData.itemId,
+        itemName: reqData.itemName,
+        movementType: "transfer",
+        fromLocation: "Gudang Utama",
+        toLocation: "Dapur",
+        quantity,
+        unit: reqData.unit,
+        referenceId: requestId,
+        performedBy: actor.uid,
+        performedByName: actor.name,
+        reason: "Pengiriman permintaan bahan ke Dapur",
+        notes: typeof processNotes === "string" ? processNotes.trim() : "",
+      });
+
+      transaction.update(reqRef, {
+        status: "dikirim",
+        stockSent: true,
+        processedBy: actor.uid,
+        processedByName: actor.name,
+        processNotes:
+          typeof processNotes === "string" ? processNotes.trim() : "",
+        sentAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const kitchenTargets = recipients.filter(
+        (r) => r.role === "staf dapur"
+      );
+
+      notifyRecipients(transaction, kitchenTargets, {
+        title: "Bahan Sedang Dikirim",
+        body: `${reqData.itemName} (${quantity} ${reqData.unit}) dikirim oleh Gudang. Konfirmasi penerimaan setelah barang tiba.`,
+        type: "kitchen_request_sent",
+        referenceType: "kitchen_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
+      return {
+        success: true,
+        message: "Bahan berhasil dikirim ke Dapur.",
+      };
+    });
+  }
+);
+
+export const rejectKitchenRequest = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, ["staf gudang", "owner"]);
+
+    const { requestId, processNotes } = request.data ?? {};
+    validateText(requestId, "Request ID");
+    validateText(processNotes, "Alasan penolakan");
+
+    const reqRef = db.collection("kitchen_requests").doc(requestId);
+
+    return db.runTransaction(async (transaction) => {
+      const reqSnapshot = await transaction.get(reqRef);
+      const kitchenRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf dapur"]
+      );
+
+      if (!reqSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Permintaan bahan tidak ditemukan."
+        );
+      }
+
+      const reqData = reqSnapshot.data()!;
+
+      if (reqData.status !== "menunggu") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Hanya permintaan berstatus menunggu yang dapat ditolak."
+        );
+      }
+
+      transaction.update(reqRef, {
+        status: "ditolak",
+        processedBy: actor.uid,
+        processedByName: actor.name,
+        processNotes: String(processNotes).trim(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      notifyRecipients(transaction, kitchenRecipients, {
+        title: "Permintaan Bahan Ditolak",
+        body: `Permintaan ${reqData.itemName} ditolak Gudang: ${String(processNotes).trim()}`,
+        type: "kitchen_request_rejected",
+        referenceType: "kitchen_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
+      return {
+        success: true,
+        message: "Permintaan bahan ditolak.",
+      };
+    });
+  }
+);
+
+export const cancelKitchenRequest = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, ["staf dapur", "owner"]);
+
+    const { requestId } = request.data ?? {};
+    validateText(requestId, "Request ID");
+
+    const reqRef = db.collection("kitchen_requests").doc(requestId);
+
+    return db.runTransaction(async (transaction) => {
+      const reqSnapshot = await transaction.get(reqRef);
+      const warehouseRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf gudang"]
+      );
+
+      if (!reqSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Permintaan bahan tidak ditemukan."
+        );
+      }
+
+      const reqData = reqSnapshot.data()!;
+
+      if (reqData.status === "dibatalkan") {
+        return {
+          success: true,
+          message: "Permintaan sudah dibatalkan.",
+        };
+      }
+
+      if (reqData.status !== "menunggu") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Hanya permintaan berstatus menunggu yang dapat dibatalkan."
+        );
+      }
+
+      transaction.update(reqRef, {
+        status: "dibatalkan",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      notifyRecipients(transaction, warehouseRecipients, {
+        title: "Permintaan Bahan Dibatalkan",
+        body: `Permintaan ${reqData.itemName} (${reqData.quantity} ${reqData.unit}) dibatalkan oleh Dapur.`,
+        type: "kitchen_request_cancelled",
+        referenceType: "kitchen_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
+      return {
+        success: true,
+        message: "Permintaan bahan berhasil dibatalkan.",
+      };
+    });
+  }
+);
+
+export const confirmKitchenReceipt = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, ["staf dapur", "owner"]);
+
+    const { requestId } = request.data ?? {};
+    validateText(requestId, "Request ID");
+
+    const reqRef = db.collection("kitchen_requests").doc(requestId);
+
+    return db.runTransaction(async (transaction) => {
+      const reqSnapshot = await transaction.get(reqRef);
+
+      if (!reqSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Data pengiriman bahan tidak ditemukan."
+        );
+      }
+
+      const reqData = reqSnapshot.data()!;
+
+      if (reqData.status === "diterima" && reqData.stockReceived === true) {
+        return {
+          success: true,
+          message: "Penerimaan bahan ini sudah dikonfirmasi sebelumnya.",
+        };
+      }
+
+      if (reqData.stockReceived === true) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Stok untuk penerimaan ini sudah ditambahkan sebelumnya."
+        );
+      }
+
+      if (reqData.status !== "dikirim" || reqData.stockSent !== true) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Hanya bahan yang sudah dikirim Gudang yang dapat dikonfirmasi."
+        );
+      }
+
+      validateText(reqData.itemId, "Item ID");
+      validateText(reqData.itemName, "Nama bahan");
+      validateText(reqData.unit, "Satuan");
+
+      const quantity = Number(reqData.quantity);
+      validateQuantity(quantity);
+
+      const dapurRef = inventoryRef(reqData.itemId, "Dapur");
+      const dapurAlertRef = alertRef(reqData.itemId, "Dapur");
+      const ingredientRef = db.collection("ingredients").doc(reqData.itemId);
+
+      const dapurSnapshot = await transaction.get(dapurRef);
+      const dapurAlertSnapshot = await transaction.get(dapurAlertRef);
+      const ingredientSnapshot = await transaction.get(ingredientRef);
+      const warehouseRecipients = await getActiveRecipientsByRoles(
+        transaction,
+        ["staf gudang", "owner"]
+      );
+
+      let newDapurQty = quantity;
+      let stockMeta: CallableData;
+
+      if (dapurSnapshot.exists) {
+        const dapurStock = dapurSnapshot.data()!;
+        validateStockData(dapurStock, reqData.itemId, reqData.unit);
+        newDapurQty = Number(dapurStock.quantity) + quantity;
+        stockMeta = dapurStock;
+
+        transaction.update(dapurRef, {
+          quantity: newDapurQty,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else {
+        const ing = ingredientSnapshot.exists ? ingredientSnapshot.data()! : {};
+        stockMeta = {
+          itemId: reqData.itemId,
+          itemName: reqData.itemName,
+          itemType: ing.itemType ?? "raw_material",
+          location: "Dapur",
+          quantity: newDapurQty,
+          minimumStock: 0,
+          unit: reqData.unit,
+        };
+        transaction.set(dapurRef, {
+          ...stockMeta,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      updateAlert(
+        transaction,
+        dapurAlertRef,
+        stockMeta,
+        "Dapur",
+        newDapurQty,
+        dapurAlertSnapshot
+      );
+
+      addMovement(transaction, {
+        itemId: reqData.itemId,
+        itemName: reqData.itemName,
+        movementType: "kitchen_receipt",
+        fromLocation: null,
+        toLocation: "Dapur",
+        quantity,
+        unit: reqData.unit,
+        referenceId: requestId,
+        performedBy: actor.uid,
+        performedByName: actor.name,
+        reason: "Konfirmasi penerimaan bahan dari Gudang Utama",
+      });
+
+      transaction.update(reqRef, {
+        status: "diterima",
+        stockReceived: true,
+        receivedBy: actor.uid,
+        receivedByName: actor.name,
+        receivedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      notifyRecipients(transaction, warehouseRecipients, {
+        title: "Bahan Diterima Dapur",
+        body: `${reqData.itemName} (${quantity} ${reqData.unit}) telah dikonfirmasi diterima oleh ${actor.name || "Staf Dapur"}.`,
+        type: "kitchen_request_received",
+        referenceType: "kitchen_request",
+        referenceId: requestId,
+        createdBy: actor.uid,
+        createdByName: actor.name,
+        excludeUid: actor.uid,
+      });
+
+      return {
+        success: true,
+        message: "Penerimaan dikonfirmasi dan stok Dapur berhasil bertambah.",
+      };
+    });
+  }
+);
+
+// ======================================================
+// 9. MANAJEMEN NOTIFIKASI
+// ======================================================
+
+export const markNotificationRead = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, [
+      "owner",
+      "staf dapur",
+      "staf gudang",
+    ]);
+
+    const { notificationId } = request.data ?? {};
+    validateText(notificationId, "Notification ID");
+
+    const notifRef = db.collection("notifications").doc(notificationId);
+
+    return db.runTransaction(async (transaction) => {
+      const notifSnapshot = await transaction.get(notifRef);
+
+      if (!notifSnapshot.exists) {
+        throw new HttpsError(
+          "not-found",
+          "Notifikasi tidak ditemukan."
+        );
+      }
+
+      const notif = notifSnapshot.data()!;
+
+      if (notif.recipientUid !== actor.uid) {
+        throw new HttpsError(
+          "permission-denied",
+          "Anda tidak berhak mengubah notifikasi ini."
+        );
+      }
+
+      if (notif.isRead === true) {
+        return { success: true };
+      }
+
+      transaction.update(notifRef, {
+        isRead: true,
+        readAt: FieldValue.serverTimestamp(),
+      });
+
+      return { success: true };
+    });
+  }
+);
+
+export const markAllNotificationsRead = onCall(
+  { region: REGION },
+  async (request) => {
+    const actor = await requireRole(request, [
+      "owner",
+      "staf dapur",
+      "staf gudang",
+    ]);
+
+    const snapshot = await db
+      .collection("notifications")
+      .where("recipientUid", "==", actor.uid)
+      .get();
+
+    const batch = db.batch();
+    let updatedCount = 0;
+
+    for (const doc of snapshot.docs) {
+      if (doc.data().isRead !== true) {
+        batch.update(doc.ref, {
+          isRead: true,
+          readAt: FieldValue.serverTimestamp(),
+        });
+        updatedCount++;
+      }
+    }
+
+    if (updatedCount > 0) {
+      await batch.commit();
+    }
+
+    return {
+      success: true,
+      updatedCount,
+    };
   }
 );
