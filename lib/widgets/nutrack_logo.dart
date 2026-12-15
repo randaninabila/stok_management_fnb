@@ -1,123 +1,118 @@
 import 'package:flutter/material.dart';
 
+import 'nutrack_logo_data.dart';
+
 /// Warna logo NuTrack.
 class NuTrackLogoColors {
+  /// Hijau muda huruf N (dari prototype Figma).
   static const Color light = Color(0xFF76C04B);
-  static const Color dark = Color(0xFF185E29);
+
+  /// Hijau tua: kaki N, kubus, teks, dan latar penuh.
+  /// Sama dengan warna halaman login.
+  static const Color dark = Color.fromRGBO(49, 92, 77, 1);
 }
 
-/// Rasio lebar : tinggi kotak logo (780 x 660).
-const double kNuTrackLogoAspect = 780 / 660;
+/// Rasio lebar : tinggi kotak logo (N + kubus).
+const double kNuTrackLogoAspect = kLogoW / kLogoH;
 
-/// Menggambar huruf "N" (tanpa kubus).
+/// Path tertutup halus (Catmull-Rom -> Bezier) dari titik [x0,y0,x1,y1,...].
+Path _smoothPath(List<double> p) {
+  final n = p.length ~/ 2;
+  Offset pt(int i) {
+    final k = ((i % n) + n) % n;
+    return Offset(p[k * 2], p[k * 2 + 1]);
+  }
+
+  final path = Path()..moveTo(pt(0).dx, pt(0).dy);
+  for (var i = 0; i < n; i++) {
+    final p0 = pt(i - 1), p1 = pt(i), p2 = pt(i + 1), p3 = pt(i + 2);
+    final c1 = p1 + (p2 - p0) / 6;
+    final c2 = p2 - (p3 - p1) / 6;
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  return path..close();
+}
+
+Path _polyPath(List<double> p) {
+  final path = Path()..moveTo(p[0], p[1]);
+  for (var i = 2; i < p.length; i += 2) {
+    path.lineTo(p[i], p[i + 1]);
+  }
+  return path..close();
+}
+
+final Path _nPath = _smoothPath(kNPts);
+final Path _legPath = _smoothPath(kLegPts);
+final Path _cubePath = _polyPath(kCubePts);
+final List<Path> _facePaths = kFacePts.map(_polyPath).toList();
+
+/// Menggambar huruf "N" (hijau muda + kaki hijau tua), tanpa kubus.
 class NuTrackNPainter extends CustomPainter {
   const NuTrackNPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 780, size.height / 660);
-
-    final light = Paint()
-      ..color = NuTrackLogoColors.light
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final dark = Paint()
-      ..color = NuTrackLogoColors.dark
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    // Badan N berwarna hijau muda.
-    final n = Path()
-      ..moveTo(75, 215)
-      ..cubicTo(75, 145, 115, 110, 165, 112)
-      ..cubicTo(215, 115, 250, 150, 300, 200)
-      ..lineTo(600, 380)
-      ..lineTo(600, 520)
-      ..cubicTo(600, 572, 560, 606, 515, 600)
-      ..cubicTo(470, 595, 440, 560, 400, 520)
-      ..lineTo(235, 395)
-      ..lineTo(75, 395)
-      ..close();
-    canvas.drawPath(n, light);
-
-    // Kaki kiri hijau tua.
-    canvas.drawRRect(
-      RRect.fromLTRBR(75, 310, 225, 602, const Radius.circular(75)),
-      dark,
+    canvas.save();
+    canvas.scale(size.width / kLogoW, size.height / kLogoH);
+    canvas.drawPath(
+      _nPath,
+      Paint()
+        ..color = NuTrackLogoColors.light
+        ..isAntiAlias = true,
     );
+    canvas.drawPath(
+      _legPath,
+      Paint()
+        ..color = NuTrackLogoColors.dark
+        ..isAntiAlias = true,
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Menggambar kubus (kotak) di kanan atas huruf N.
+/// Menggambar kubus (posisi mendarat di kanan atas N).
 class NuTrackCubePainter extends CustomPainter {
-  const NuTrackCubePainter();
+  /// 1 = tiga sisi putih terlihat, 0 = kubus hijau polos.
+  final double faceOpacity;
+
+  const NuTrackCubePainter({this.faceOpacity = 1});
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 780, size.height / 660);
-
-    final dark = Paint()
-      ..color = NuTrackLogoColors.dark
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final darkStroke = Paint()
-      ..color = NuTrackLogoColors.dark
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 14
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-    final white = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    final hex = Path()
-      ..moveTo(400, 78)
-      ..lineTo(585, 92)
-      ..lineTo(698, 222)
-      ..lineTo(618, 362)
-      ..lineTo(440, 355)
-      ..lineTo(332, 215)
-      ..close();
-    canvas.drawPath(hex, dark);
-    canvas.drawPath(hex, darkStroke);
-
-    // Tiga sisi putih kubus.
-    final top = Path()
-      ..moveTo(432, 105)
-      ..lineTo(590, 115)
-      ..lineTo(605, 148)
-      ..lineTo(455, 138)
-      ..close();
-    final mid = Path()
-      ..moveTo(500, 198)
-      ..lineTo(645, 190)
-      ..lineTo(657, 212)
-      ..lineTo(520, 226)
-      ..close();
-    final bottom = Path()
-      ..moveTo(550, 255)
-      ..lineTo(655, 252)
-      ..lineTo(618, 340)
-      ..lineTo(486, 345)
-      ..close();
-    canvas.drawPath(top, white);
-    canvas.drawPath(mid, white);
-    canvas.drawPath(bottom, white);
+    canvas.save();
+    canvas.scale(size.width / kLogoW, size.height / kLogoH);
+    canvas.drawPath(
+      _cubePath,
+      Paint()
+        ..color = NuTrackLogoColors.dark
+        ..isAntiAlias = true,
+    );
+    final a = faceOpacity.clamp(0.0, 1.0);
+    if (a > 0) {
+      final white = Paint()
+        ..color = Colors.white.withOpacity(a)
+        ..isAntiAlias = true;
+      for (final f in _facePaths) {
+        canvas.drawPath(f, white);
+      }
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant NuTrackCubePainter old) =>
+      old.faceOpacity != faceOpacity;
 }
 
-/// Logo NuTrack (N + kubus) siap pakai, mis. untuk header.
+/// Logo NuTrack statis (N + kubus) untuk header, dll.
+/// Contoh: `const NuTrackLogoMark(width: 30)`
 class NuTrackLogoMark extends StatelessWidget {
   final double width;
 
-  const NuTrackLogoMark({super.key, this.width = 32});
+  const NuTrackLogoMark({super.key, this.width = 40});
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +121,7 @@ class NuTrackLogoMark extends StatelessWidget {
       width: width,
       height: height,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
           CustomPaint(
             size: Size(width, height),
