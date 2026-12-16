@@ -12,6 +12,7 @@ import '../../services/inventory_service.dart';
 import '../../services/purchase_request_service.dart';
 import '../../services/stock_movement_service.dart';
 import '../../services/stock_transaction_service.dart';
+import '../../widgets/nutrack_logo.dart';
 
 const Color _warehouseGreen = Color(0xFF245B49);
 const Color _warehouseBackground = Color(0xFFFAFBFA);
@@ -26,9 +27,11 @@ class WarehousePurchaseRequestsPage extends StatefulWidget {
   const WarehousePurchaseRequestsPage({
     super.key,
     this.onNavigate,
+    this.onNotificationsTap,
   });
 
   final ValueChanged<int>? onNavigate;
+  final VoidCallback? onNotificationsTap;
 
   @override
   State<WarehousePurchaseRequestsPage> createState() =>
@@ -78,9 +81,7 @@ class _WarehousePurchaseRequestsPageState
               foregroundColor: const Color(0xFF202522),
               elevation: 0,
             ),
-            body: const Center(
-              child: Text('Profil pengguna gagal dimuat.'),
-            ),
+            body: const Center(child: Text('Profil pengguna gagal dimuat.')),
           );
         }
 
@@ -91,7 +92,9 @@ class _WarehousePurchaseRequestsPageState
           body: SafeArea(
             child: Column(
               children: [
-                const _WarehouseBrandHeader(),
+                _WarehouseBrandHeader(
+                  onNotificationsTap: widget.onNotificationsTap,
+                ),
                 Expanded(
                   child: StreamBuilder<List<PurchaseRequestModel>>(
                     stream: _service.getRequestsByUser(user.uid),
@@ -107,9 +110,7 @@ class _WarehousePurchaseRequestsPageState
                       }
 
                       if (!snapshot.hasData) {
-                        return const Center(
-                          child: CircularProgressIndicator(),
-                        );
+                        return const Center(child: CircularProgressIndicator());
                       }
 
                       final requests = snapshot.data!;
@@ -131,12 +132,7 @@ class _WarehousePurchaseRequestsPageState
                       return Column(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              20,
-                              8,
-                              20,
-                              14,
-                            ),
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
                             child: Row(
                               children: [
                                 IconButton(
@@ -186,9 +182,7 @@ class _WarehousePurchaseRequestsPageState
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: TextField(
                               controller: _searchController,
                               onChanged: (value) {
@@ -237,9 +231,7 @@ class _WarehousePurchaseRequestsPageState
                           ),
                           const SizedBox(height: 7),
                           Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Row(
                               children: [
                                 _statusTab('pending', 'Menunggu'),
@@ -248,10 +240,7 @@ class _WarehousePurchaseRequestsPageState
                               ],
                             ),
                           ),
-                          const Divider(
-                            height: 1,
-                            color: _warehouseBorder,
-                          ),
+                          const Divider(height: 1, color: _warehouseBorder),
                           Expanded(
                             child: ListView(
                               padding: const EdgeInsets.fromLTRB(
@@ -298,16 +287,11 @@ class _WarehousePurchaseRequestsPageState
       child: InkWell(
         onTap: () => setState(() => _status = value),
         child: Container(
-          padding: const EdgeInsets.only(
-            top: 13,
-            bottom: 11,
-          ),
+          padding: const EdgeInsets.only(top: 13, bottom: 11),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: selected
-                    ? _warehouseGreen
-                    : Colors.transparent,
+                color: selected ? _warehouseGreen : Colors.transparent,
                 width: 2.5,
               ),
             ),
@@ -316,12 +300,8 @@ class _WarehousePurchaseRequestsPageState
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: selected
-                  ? _warehouseGreen
-                  : Colors.grey.shade500,
-              fontWeight: selected
-                  ? FontWeight.w800
-                  : FontWeight.w600,
+              color: selected ? _warehouseGreen : Colors.grey.shade500,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
               fontSize: 13,
             ),
           ),
@@ -355,16 +335,9 @@ class _WarehousePurchaseRequestsPageState
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(15),
-        onTap: () => _showRequestDetail(
-          request,
-          statusLabel,
-          statusColor,
-        ),
+        onTap: () => _showRequestDetail(request, statusLabel, statusColor),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 13,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Row(
             children: [
               Container(
@@ -458,11 +431,7 @@ class _WarehousePurchaseRequestsPageState
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.info_outline_rounded,
-            color: Color(0xFF43845B),
-            size: 20,
-          ),
+          Icon(Icons.info_outline_rounded, color: Color(0xFF43845B), size: 20),
           SizedBox(width: 10),
           Expanded(
             child: Text.rich(
@@ -509,26 +478,13 @@ class _WarehousePurchaseRequestsPageState
             _detailLine(
               'Jumlah Diajukan',
               '${_displayQuantity(request.quantity, request.unit)} '
-              '${_displayUnit(request.unit)}',
+                  '${_displayUnit(request.unit)}',
             ),
-            _detailLine(
-              'Tanggal Pengajuan',
-              _dateText(request.createdAt),
-            ),
-            _detailLine(
-              'Status',
-              statusLabel,
-              color: statusColor,
-            ),
-            _detailLine(
-              'Nomor Pengajuan',
-              request.requestNumber,
-            ),
+            _detailLine('Tanggal Pengajuan', _dateText(request.createdAt)),
+            _detailLine('Status', statusLabel, color: statusColor),
+            _detailLine('Nomor Pengajuan', request.requestNumber),
             if ((request.approvalNotes ?? '').trim().isNotEmpty)
-              _detailLine(
-                'Catatan Owner',
-                request.approvalNotes!,
-              ),
+              _detailLine('Catatan Owner', request.approvalNotes!),
           ],
         ),
         actions: [
@@ -541,11 +497,7 @@ class _WarehousePurchaseRequestsPageState
     );
   }
 
-  Widget _detailLine(
-    String label,
-    String value, {
-    Color? color,
-  }) {
+  Widget _detailLine(String label, String value, {Color? color}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -554,10 +506,7 @@ class _WarehousePurchaseRequestsPageState
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
             ),
           ),
           const SizedBox(width: 12),
@@ -589,12 +538,8 @@ class _WarehousePurchaseRequestsPageState
 // HALAMAN BARU, BUKAN BOTTOM SHEET
 // ======================================================
 
-class WarehouseCreatePurchaseRequestPage
-    extends StatefulWidget {
-  const WarehouseCreatePurchaseRequestPage({
-    super.key,
-    this.onNavigate,
-  });
+class WarehouseCreatePurchaseRequestPage extends StatefulWidget {
+  const WarehouseCreatePurchaseRequestPage({super.key, this.onNavigate});
 
   final ValueChanged<int>? onNavigate;
 
@@ -609,11 +554,9 @@ class _WarehouseCreatePurchaseRequestPageState
   final InventoryService _inventoryService = InventoryService();
   final PurchaseRequestService _requestService = PurchaseRequestService();
 
-  final TextEditingController _quantityController =
-      TextEditingController();
+  final TextEditingController _quantityController = TextEditingController();
 
-  final TextEditingController _notesController =
-      TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
 
   late final Stream<List<IngredientModel>> _ingredientsStream;
   late final Stream<List<InventoryModel>> _inventoryStream;
@@ -625,11 +568,9 @@ class _WarehouseCreatePurchaseRequestPageState
   void initState() {
     super.initState();
 
-    _ingredientsStream =
-        _ingredientService.getActiveIngredients();
+    _ingredientsStream = _ingredientService.getActiveIngredients();
 
-    _inventoryStream =
-        _inventoryService.getInventoryByLocation('Gudang Utama');
+    _inventoryStream = _inventoryService.getInventoryByLocation('Gudang Utama');
   }
 
   @override
@@ -654,10 +595,7 @@ class _WarehouseCreatePurchaseRequestPageState
         ),
         title: const Text(
           'Ajukan Permintaan',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
       ),
       body: SafeArea(
@@ -666,41 +604,27 @@ class _WarehouseCreatePurchaseRequestPageState
           stream: _ingredientsStream,
           builder: (context, ingredientSnapshot) {
             if (ingredientSnapshot.hasError) {
-              return const Center(
-                child: Text('Data bahan gagal dimuat.'),
-              );
+              return const Center(child: Text('Data bahan gagal dimuat.'));
             }
 
             if (!ingredientSnapshot.hasData) {
-              return const Center(
-                child: CircularProgressIndicator(),
-              );
+              return const Center(child: CircularProgressIndicator());
             }
 
             return StreamBuilder<List<InventoryModel>>(
               stream: _inventoryStream,
               builder: (context, inventorySnapshot) {
-                final inventory = inventorySnapshot.data ??
-                    const <InventoryModel>[];
+                final inventory =
+                    inventorySnapshot.data ?? const <InventoryModel>[];
 
-                final stock = _findStock(
-                  inventory,
-                  _selectedIngredient,
-                );
+                final stock = _findStock(inventory, _selectedIngredient);
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    22,
-                    12,
-                    22,
-                    24,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
                   children: [
                     _fieldLabel('Nama Bahan'),
                     const SizedBox(height: 8),
-                    _ingredientAutocomplete(
-                      ingredientSnapshot.data!,
-                    ),
+                    _ingredientAutocomplete(ingredientSnapshot.data!),
                     const SizedBox(height: 18),
                     _fieldLabel('Stok Gudang Saat Ini'),
                     const SizedBox(height: 8),
@@ -708,13 +632,13 @@ class _WarehouseCreatePurchaseRequestPageState
                       _selectedIngredient == null
                           ? 'Pilih bahan terlebih dahulu'
                           : inventorySnapshot.hasError
-                              ? 'Gagal memuat stok'
-                              : !inventorySnapshot.hasData
-                                  ? 'Memuat stok...'
-                                  : stock == null
-                                      ? '0 ${_displayUnit(_selectedIngredient!.unit)}'
-                                      : '${_displayQuantity(stock.quantity, stock.unit)} '
-                                          '${_displayUnit(stock.unit)}',
+                          ? 'Gagal memuat stok'
+                          : !inventorySnapshot.hasData
+                          ? 'Memuat stok...'
+                          : stock == null
+                          ? '0 ${_displayUnit(_selectedIngredient!.unit)}'
+                          : '${_displayQuantity(stock.quantity, stock.unit)} '
+                                '${_displayUnit(stock.unit)}',
                     ),
                     const SizedBox(height: 18),
                     Row(
@@ -732,8 +656,8 @@ class _WarehouseCreatePurchaseRequestPageState
                                 enabled: !_submitting,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
+                                      decimal: true,
+                                    ),
                                 decoration: _inputDecoration(
                                   hintText: 'Masukkan jumlah',
                                 ),
@@ -763,9 +687,7 @@ class _WarehouseCreatePurchaseRequestPageState
                                 child: Text(
                                   _selectedIngredient == null
                                       ? '-'
-                                      : _displayUnit(
-                                          _selectedIngredient!.unit,
-                                        ),
+                                      : _displayUnit(_selectedIngredient!.unit),
                                   style: TextStyle(
                                     color: _selectedIngredient == null
                                         ? Colors.grey.shade500
@@ -789,8 +711,7 @@ class _WarehouseCreatePurchaseRequestPageState
                       maxLines: 4,
                       minLines: 4,
                       decoration: _inputDecoration(
-                        hintText:
-                            'cth. Stok habis permintaan banyak, dibutuhkan segera',
+                        hintText: 'cth. Stok habis permintaan banyak, dibutuhkan segera',
                         alignLabelWithHint: true,
                       ),
                     ),
@@ -857,9 +778,7 @@ class _WarehouseCreatePurchaseRequestPageState
     );
   }
 
-  Widget _ingredientAutocomplete(
-    List<IngredientModel> ingredients,
-  ) {
+  Widget _ingredientAutocomplete(List<IngredientModel> ingredients) {
     return Autocomplete<IngredientModel>(
       displayStringForOption: (ingredient) => ingredient.name,
       optionsBuilder: (textEditingValue) {
@@ -870,19 +789,13 @@ class _WarehouseCreatePurchaseRequestPageState
         }
 
         return ingredients.where(
-          (ingredient) =>
-              ingredient.name.toLowerCase().contains(query),
+          (ingredient) => ingredient.name.toLowerCase().contains(query),
         );
       },
       onSelected: (ingredient) {
         setState(() => _selectedIngredient = ingredient);
       },
-      fieldViewBuilder: (
-        context,
-        textController,
-        focusNode,
-        onFieldSubmitted,
-      ) {
+      fieldViewBuilder: (context, textController, focusNode, onFieldSubmitted) {
         return TextField(
           controller: textController,
           focusNode: focusNode,
@@ -894,16 +807,10 @@ class _WarehouseCreatePurchaseRequestPageState
             }
           },
           onEditingComplete: onFieldSubmitted,
-          decoration: _inputDecoration(
-            hintText: 'cth. Arabica Gayo',
-          ),
+          decoration: _inputDecoration(hintText: 'cth. Arabica Gayo'),
         );
       },
-      optionsViewBuilder: (
-        context,
-        onSelected,
-        options,
-      ) {
+      optionsViewBuilder: (context, onSelected, options) {
         final optionsList = options.toList();
 
         return Align(
@@ -913,19 +820,13 @@ class _WarehouseCreatePurchaseRequestPageState
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxHeight: 220,
-                maxWidth: 340,
-              ),
+              constraints: const BoxConstraints(maxHeight: 220, maxWidth: 340),
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 shrinkWrap: true,
                 itemCount: optionsList.length,
-                separatorBuilder: (_, __) => const Divider(
-                  height: 1,
-                  indent: 14,
-                  endIndent: 14,
-                ),
+                separatorBuilder: (_, __) =>
+                    const Divider(height: 1, indent: 14, endIndent: 14),
                 itemBuilder: (context, index) {
                   final ingredient = optionsList[index];
 
@@ -987,7 +888,8 @@ class _WarehouseCreatePurchaseRequestPageState
       child: Text(
         value,
         style: TextStyle(
-          color: value.startsWith('Pilih') ||
+          color:
+              value.startsWith('Pilih') ||
                   value.startsWith('Memuat') ||
                   value.startsWith('Belum') ||
                   value.startsWith('0 ')
@@ -1006,17 +908,11 @@ class _WarehouseCreatePurchaseRequestPageState
   }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: TextStyle(
-        color: Colors.grey.shade500,
-        fontSize: 14,
-      ),
+      hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
       filled: true,
       fillColor: _warehouseField,
       alignLabelWithHint: alignLabelWithHint,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 17,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,
@@ -1027,9 +923,7 @@ class _WarehouseCreatePurchaseRequestPageState
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: _warehouseGreen,
-        ),
+        borderSide: const BorderSide(color: _warehouseGreen),
       ),
     );
   }
@@ -1051,17 +945,40 @@ class _WarehouseCreatePurchaseRequestPageState
       return;
     }
 
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Permintaan'),
+        content: Text(
+          'Yakin ingin mengajukan ${_quantityText(quantity)} '
+          '${_displayUnit(ingredient.unit)} ${ingredient.name} '
+          'kepada Owner?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _warehouseGreen),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ya'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
     final quantityInBaseUnit =
         (ingredient.unit == 'gram' || ingredient.unit == 'ml')
-            ? quantity * 1000
-            : quantity;
+        ? quantity * 1000
+        : quantity;
 
     // Backend membutuhkan reason.
     // Catatan di form tetap opsional.
     final notes = _notesController.text.trim();
-    final reason = notes.isEmpty
-        ? 'Tidak ada catatan tambahan.'
-        : notes;
+    final reason = notes.isEmpty ? 'Tidak ada catatan tambahan.' : notes;
 
     setState(() => _submitting = true);
 
@@ -1089,9 +1006,8 @@ class _WarehouseCreatePurchaseRequestPageState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _handleNavigation(int index) {
@@ -1106,7 +1022,9 @@ class _WarehouseCreatePurchaseRequestPageState
 // ======================================================
 
 class _WarehouseBrandHeader extends StatelessWidget {
-  const _WarehouseBrandHeader();
+  const _WarehouseBrandHeader({this.onNotificationsTap});
+
+  final VoidCallback? onNotificationsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1115,17 +1033,11 @@ class _WarehouseBrandHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 22),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: Color(0xFFF0F1F0)),
-        ),
+        border: Border(bottom: BorderSide(color: Color(0xFFF0F1F0))),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.inventory_2_rounded,
-            color: _warehouseGreen,
-            size: 25,
-          ),
+          const NuTrackLogoMark(width: 32),
           const SizedBox(width: 8),
           const Text(
             'Nutrack',
@@ -1136,10 +1048,14 @@ class _WarehouseBrandHeader extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          Icon(
-            Icons.notifications_none_rounded,
-            color: Colors.grey.shade800,
-            size: 25,
+          IconButton(
+            tooltip: 'Notifikasi',
+            onPressed: onNotificationsTap,
+            icon: const Icon(
+              Icons.notifications_none_rounded,
+              color: Color(0xFF202522),
+              size: 25,
+            ),
           ),
         ],
       ),
@@ -1198,20 +1114,17 @@ class _WarehouseBottomNavigationBar extends StatelessWidget {
 
 // ======================================================
 // 4. BARANG MASUK
-// Sesuai prototype PDF:
-// - Search nama bahan
-// - Filter Semua / Hari Ini / Minggu Ini / Bulan Ini
-// - Riwayat transaksi barang masuk
-// - Data dari stock_movements tipe purchase_in
 // ======================================================
 
 class WarehouseIncomingGoodsPage extends StatefulWidget {
   const WarehouseIncomingGoodsPage({
     super.key,
     this.onNavigate,
+    this.onNotificationsTap,
   });
 
   final ValueChanged<int>? onNavigate;
+  final VoidCallback? onNotificationsTap;
 
   @override
   State<WarehouseIncomingGoodsPage> createState() =>
@@ -1273,9 +1186,7 @@ class _WarehouseIncomingGoodsPageState
               foregroundColor: const Color(0xFF202522),
               elevation: 0,
             ),
-            body: const Center(
-              child: Text('Profil pengguna gagal dimuat.'),
-            ),
+            body: const Center(child: Text('Profil pengguna gagal dimuat.')),
           );
         }
 
@@ -1286,18 +1197,15 @@ class _WarehouseIncomingGoodsPageState
           body: SafeArea(
             child: Column(
               children: [
-                const _WarehouseBrandHeader(),
+                _WarehouseBrandHeader(
+                  onNotificationsTap: widget.onNotificationsTap,
+                ),
                 Expanded(
                   child: Column(
                     children: [
                       // JUDUL DAN TOMBOL KEMBALI
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          20,
-                          8,
-                          20,
-                          14,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
                         child: Row(
                           children: [
                             IconButton(
@@ -1330,9 +1238,7 @@ class _WarehouseIncomingGoodsPageState
 
                       // PENCARIAN NAMA BAHAN
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: TextField(
                           controller: _searchController,
                           onChanged: (value) {
@@ -1385,9 +1291,7 @@ class _WarehouseIncomingGoodsPageState
                       // FILTER PERIODE
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Row(
                           children: [
                             _dateFilterChip('Semua'),
@@ -1414,12 +1318,11 @@ class _WarehouseIncomingGoodsPageState
                             // memang ada barang yang menunggu diterima.
                             final approvedRequests =
                                 requestSnapshot.data
-                                        ?.where(
-                                          (request) =>
-                                              request.status == 'approved',
-                                        )
-                                        .toList() ??
-                                    <PurchaseRequestModel>[];
+                                    ?.where(
+                                      (request) => request.status == 'approved',
+                                    )
+                                    .toList() ??
+                                <PurchaseRequestModel>[];
 
                             return StreamBuilder<List<StockMovementModel>>(
                               stream: _incomingStream,
@@ -1480,9 +1383,7 @@ class _WarehouseIncomingGoodsPageState
                                     // Bagian ini muncul hanya saat ada
                                     // pembelian yang disetujui Owner.
                                     if (approvedRequests.isNotEmpty)
-                                      _pendingReceiptSection(
-                                        approvedRequests,
-                                      ),
+                                      _pendingReceiptSection(approvedRequests),
 
                                     if (approvedRequests.isNotEmpty)
                                       const SizedBox(height: 14),
@@ -1492,8 +1393,8 @@ class _WarehouseIncomingGoodsPageState
                                         _search.isNotEmpty
                                             ? 'Barang yang dicari tidak ditemukan.'
                                             : _dateFilter == 'Semua'
-                                                ? 'Belum ada barang masuk yang tercatat.'
-                                                : 'Tidak ada barang masuk pada periode ini.',
+                                            ? 'Belum ada barang masuk yang tercatat.'
+                                            : 'Tidak ada barang masuk pada periode ini.',
                                       )
                                     else
                                       _incomingMovementList(incoming),
@@ -1532,10 +1433,7 @@ class _WarehouseIncomingGoodsPageState
         setState(() => _dateFilter = label);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 9,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
           color: selected ? _warehouseGreen : Colors.white,
           borderRadius: BorderRadius.circular(30),
@@ -1565,11 +1463,7 @@ class _WarehouseIncomingGoodsPageState
     final date = createdAt.toLocal();
     final now = DateTime.now();
 
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
+    final today = DateTime(now.year, now.month, now.day);
 
     if (_dateFilter == 'Hari Ini') {
       final tomorrow = today.add(const Duration(days: 1));
@@ -1582,27 +1476,17 @@ class _WarehouseIncomingGoodsPageState
         Duration(days: today.weekday - DateTime.monday),
       );
 
-      final startOfNextWeek = startOfWeek.add(
-        const Duration(days: 7),
-      );
+      final startOfNextWeek = startOfWeek.add(const Duration(days: 7));
 
-      return !date.isBefore(startOfWeek) &&
-          date.isBefore(startOfNextWeek);
+      return !date.isBefore(startOfWeek) && date.isBefore(startOfNextWeek);
     }
 
     if (_dateFilter == 'Bulan Ini') {
-      final startOfMonth = DateTime(
-        now.year,
-        now.month,
-      );
+      final startOfMonth = DateTime(now.year, now.month);
 
-      final startOfNextMonth = DateTime(
-        now.year,
-        now.month + 1,
-      );
+      final startOfNextMonth = DateTime(now.year, now.month + 1);
 
-      return !date.isBefore(startOfMonth) &&
-          date.isBefore(startOfNextMonth);
+      return !date.isBefore(startOfMonth) && date.isBefore(startOfNextMonth);
     }
 
     return true;
@@ -1612,9 +1496,7 @@ class _WarehouseIncomingGoodsPageState
   // DAFTAR RIWAYAT BARANG MASUK
   // ----------------------------------------------------
 
-  Widget _incomingMovementList(
-    List<StockMovementModel> movements,
-  ) {
+  Widget _incomingMovementList(List<StockMovementModel> movements) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1626,11 +1508,7 @@ class _WarehouseIncomingGoodsPageState
           for (int i = 0; i < movements.length; i++) ...[
             _incomingMovementTile(movements[i]),
             if (i != movements.length - 1)
-              const Divider(
-                height: 1,
-                indent: 64,
-                color: _warehouseBorder,
-              ),
+              const Divider(height: 1, indent: 64, color: _warehouseBorder),
           ],
         ],
       ),
@@ -1638,18 +1516,12 @@ class _WarehouseIncomingGoodsPageState
   }
 
   Widget _incomingMovementTile(StockMovementModel movement) {
-    final quantity = _displayQuantity(
-      movement.quantity,
-      movement.unit,
-    );
+    final quantity = _displayQuantity(movement.quantity, movement.unit);
 
     final unit = _displayUnit(movement.unit);
 
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 7,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       minVerticalPadding: 10,
       leading: Container(
         width: 44,
@@ -1676,10 +1548,7 @@ class _WarehouseIncomingGoodsPageState
       ),
       subtitle: Text(
         _incomingDateText(movement.createdAt),
-        style: TextStyle(
-          color: Colors.grey.shade600,
-          fontSize: 12,
-        ),
+        style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
       ),
       trailing: Text(
         '+$quantity $unit',
@@ -1718,19 +1587,14 @@ class _WarehouseIncomingGoodsPageState
 
   // ----------------------------------------------------
   // PEMBELIAN DISETUJUI YANG BELUM DITERIMA
-  // Hanya tampil ketika ada request berstatus approved.
   // ----------------------------------------------------
 
-  Widget _pendingReceiptSection(
-    List<PurchaseRequestModel> requests,
-  ) {
+  Widget _pendingReceiptSection(List<PurchaseRequestModel> requests) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFFFFFBF1),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: const Color(0xFFF1E5C9),
-        ),
+        border: Border.all(color: const Color(0xFFF1E5C9)),
       ),
       child: ExpansionTile(
         initiallyExpanded: true,
@@ -1742,18 +1606,14 @@ class _WarehouseIncomingGoodsPageState
         ),
         title: const Text(
           'Pembelian menunggu diterima',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-          ),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
         ),
         subtitle: Text(
           '${requests.length} pengajuan disetujui Owner',
           style: const TextStyle(fontSize: 11),
         ),
         children: requests.map((request) {
-          final isReceiving =
-              _receivingRequestIds.contains(request.id);
+          final isReceiving = _receivingRequestIds.contains(request.id);
 
           return Container(
             margin: const EdgeInsets.only(top: 8),
@@ -1777,10 +1637,7 @@ class _WarehouseIncomingGoodsPageState
                 Text(
                   '${_displayQuantity(request.quantity, request.unit)} '
                   '${_displayUnit(request.unit)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
@@ -1792,9 +1649,7 @@ class _WarehouseIncomingGoodsPageState
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _warehouseGreen,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 11,
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
                     ),
                     child: isReceiving
                         ? const SizedBox(
@@ -1816,9 +1671,7 @@ class _WarehouseIncomingGoodsPageState
     );
   }
 
-  Future<void> _confirmReceive(
-    PurchaseRequestModel request,
-  ) async {
+  Future<void> _confirmReceive(PurchaseRequestModel request) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1834,9 +1687,7 @@ class _WarehouseIncomingGoodsPageState
             child: const Text('Batal'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: _warehouseGreen,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: _warehouseGreen),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Ya, Terima'),
           ),
@@ -1851,14 +1702,7 @@ class _WarehouseIncomingGoodsPageState
     });
 
     try {
-      // Backend:
-      // 1. Mengubah status purchase request menjadi received.
-      // 2. Menambah inventory Gudang Utama.
-      // 3. Memperbarui stock alert.
-      // 4. Mencatat stock movement purchase_in.
-      await _stockTransactionService.receivePurchase(
-        requestId: request.id,
-      );
+      await _stockTransactionService.receivePurchase(requestId: request.id);
 
       if (!mounted) return;
 
@@ -1873,9 +1717,7 @@ class _WarehouseIncomingGoodsPageState
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Penerimaan barang gagal: $error'),
-        ),
+        SnackBar(content: Text('Penerimaan barang gagal: $error')),
       );
     } finally {
       if (mounted) {
@@ -1898,21 +1740,11 @@ class _WarehouseIncomingGoodsPageState
     final date = value.toLocal();
     final now = DateTime.now();
 
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
+    final today = DateTime(now.year, now.month, now.day);
 
-    final yesterday = today.subtract(
-      const Duration(days: 1),
-    );
+    final yesterday = today.subtract(const Duration(days: 1));
 
-    final movementDay = DateTime(
-      date.year,
-      date.month,
-      date.day,
-    );
+    final movementDay = DateTime(date.year, date.month, date.day);
 
     final time =
         '${date.hour.toString().padLeft(2, '0')}.'
@@ -1973,9 +1805,7 @@ Widget _emptyMessage(String message) {
     child: Text(
       message,
       textAlign: TextAlign.center,
-      style: TextStyle(
-        color: Colors.grey.shade600,
-      ),
+      style: TextStyle(color: Colors.grey.shade600),
     ),
   );
 }
@@ -2011,13 +1841,8 @@ String _quantityText(double value) {
       : value.toStringAsFixed(1);
 }
 
-String _displayQuantity(
-  double quantity,
-  String unit,
-) {
-  final value = (unit == 'gram' || unit == 'ml')
-      ? quantity / 1000
-      : quantity;
+String _displayQuantity(double quantity, String unit) {
+  final value = (unit == 'gram' || unit == 'ml') ? quantity / 1000 : quantity;
 
   return _quantityText(value);
 }
