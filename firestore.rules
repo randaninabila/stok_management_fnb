@@ -1,1 +1,106 @@
+rules_version = '2';
 
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        currentUserDoc().data.isActive == true;
+    }
+
+    function userRole() {
+      return currentUserDoc().data.role;
+    }
+
+    function hasAnyRole(roles) {
+      return isActiveUser() && userRole() in roles;
+    }
+
+    // Pengguna: baca milik sendiri atau owner; buat saat registrasi dengan role valid
+    match /users/{userId} {
+      allow read: if isSignedIn() &&
+        (request.auth.uid == userId || hasAnyRole(['owner']));
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.uid == userId &&
+        request.resource.data.role in ['owner', 'staf gudang', 'staf dapur', 'kasir'];
+      allow update: if isSignedIn() &&
+        (hasAnyRole(['owner']) ||
+          (request.auth.uid == userId &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])));
+      allow delete: if false;
+    }
+
+    // Master bahan, menu, dan resep: semua user aktif dapat membaca; hanya Owner dapat menulis
+    match /ingredients/{itemId} {
+      allow read: if isActiveUser();
+      allow write: if hasAnyRole(['owner']);
+    }
+
+    match /menus/{menuId} {
+      allow read: if isActiveUser();
+      allow write: if hasAnyRole(['owner']);
+    }
+
+    match /recipes/{recipeId} {
+      allow read: if isActiveUser();
+      allow write: if hasAnyRole(['owner']);
+    }
+
+    // Inventory:
+    // - Owner, Staf Gudang, dan Kasir dapat membaca
+    // - Staf Dapur hanya dapat membaca stok lokasi Dapur
+    // - Perubahan stok untuk transaksi hanya lewat Cloud Functions (Owner boleh kelola master/seed)
+    match /inventory/{inventoryId} {
+      allow read: if hasAnyRole(['owner', 'staf gudang', 'kasir']) ||
+        (hasAnyRole(['staf dapur']) && resource.data.location == 'Dapur');
+      allow write: if hasAnyRole(['owner']);
+    }
+
+    // Pesanan: dibaca Owner, Kasir, dan Staf Dapur; ditulis hanya oleh Cloud Functions
+    match /orders/{orderId} {
+      allow read: if hasAnyRole(['owner', 'kasir', 'staf dapur']);
+      allow write: if false;
+    }
+
+    // Pengajuan pembelian (Staf Gudang -> Owner): ditulis hanya oleh Cloud Functions
+    match /purchase_requests/{requestId} {
+      allow read: if hasAnyRole(['owner', 'staf gudang']);
+      allow write: if false;
+    }
+
+    // Permintaan bahan (Staf Dapur -> Staf Gudang): ditulis hanya oleh Cloud Functions
+    match /kitchen_requests/{requestId} {
+      allow read: if hasAnyRole(['owner', 'staf dapur', 'staf gudang']);
+      allow write: if false;
+    }
+
+    // Riwayat mutasi & alert stok: dibaca Owner, Staf Gudang, Staf Dapur; ditulis hanya oleh Cloud Functions
+    match /stock_movements/{movementId} {
+      allow read: if hasAnyRole(['owner', 'staf gudang', 'staf dapur']);
+      allow write: if false;
+    }
+
+    match /stock_alerts/{alertId} {
+      allow read: if hasAnyRole(['owner', 'staf gudang', 'staf dapur']);
+      allow write: if false;
+    }
+
+    // Notifikasi: hanya penerima yang boleh membaca atau menandai terbaca; dibuat hanya oleh Cloud Functions
+    match /notifications/{notificationId} {
+      allow read: if isActiveUser() && resource.data.recipientUid == request.auth.uid;
+      allow update: if isActiveUser() &&
+        resource.data.recipientUid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt']);
+      allow create, delete: if false;
+    }
+  }
+}

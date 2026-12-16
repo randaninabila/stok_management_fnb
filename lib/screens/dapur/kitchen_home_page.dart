@@ -1,29 +1,54 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
 import '../../models/inventory_model.dart';
+import '../../models/kitchen_request_model.dart';
 import '../../models/order_model.dart';
 import '../../models/user_model.dart';
 import '../../services/inventory_service.dart';
+import '../../services/kitchen_request_service.dart';
 import '../../services/order_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/date_formatter.dart';
 import 'widgets/status_pill.dart';
 
-class KitchenHomePage extends StatelessWidget {
+class KitchenHomePage extends StatefulWidget {
   final UserModel user;
   final ValueChanged<int>? onNavigateToTab;
+  final void Function({String? statusFilter, String? orderId})? onOpenOrders;
+  final VoidCallback? onOpenRequests;
 
   const KitchenHomePage({
     super.key,
     required this.user,
     this.onNavigateToTab,
+    this.onOpenOrders,
+    this.onOpenRequests,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final inventoryService = InventoryService();
-    final orderService = OrderService();
+  State<KitchenHomePage> createState() => _KitchenHomePageState();
+}
 
+class _KitchenHomePageState extends State<KitchenHomePage> {
+  final InventoryService _inventoryService = InventoryService();
+  final OrderService _orderService = OrderService();
+  final KitchenRequestService _requestService = KitchenRequestService();
+
+  late Stream<List<InventoryModel>> _inventoryStream;
+  late Stream<List<OrderModel>> _ordersStream;
+  late Stream<List<KitchenRequestModel>> _requestsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _inventoryStream = _inventoryService.getInventoryByLocation('Dapur');
+    _ordersStream = _orderService.getAllOrders();
+    _requestsStream = _requestService.getAllRequests();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final todayFormatted = formatIndonesianDate(DateTime.now());
 
     return Scaffold(
@@ -31,108 +56,179 @@ class KitchenHomePage extends StatelessWidget {
       body: SafeArea(
         top: false,
         child: StreamBuilder<List<InventoryModel>>(
-          stream: inventoryService.getInventoryByLocation('Dapur'),
+          stream: _inventoryStream,
           builder: (context, inventorySnapshot) {
             return StreamBuilder<List<OrderModel>>(
-              stream: orderService.getAllOrders(),
+              stream: _ordersStream,
               builder: (context, orderSnapshot) {
-                final isInventoryLoading =
-                    inventorySnapshot.connectionState == ConnectionState.waiting;
-                final isOrderLoading =
-                    orderSnapshot.connectionState == ConnectionState.waiting;
+                return StreamBuilder<List<KitchenRequestModel>>(
+                  stream: _requestsStream,
+                  builder: (context, requestSnapshot) {
+                    final isInventoryLoading =
+                        inventorySnapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !inventorySnapshot.hasData;
+                    final isOrderLoading =
+                        orderSnapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !orderSnapshot.hasData;
 
-                final hasError =
-                    inventorySnapshot.hasError || orderSnapshot.hasError;
+                    final hasError =
+                        inventorySnapshot.hasError || orderSnapshot.hasError;
 
-                if (hasError) {
-                  return _buildErrorState(context);
-                }
+                    if (hasError) {
+                      return _buildErrorState();
+                    }
 
-                if (isInventoryLoading && isOrderLoading) {
-                  return const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(40),
-                      child: CupertinoActivityIndicator(radius: 14),
-                    ),
-                  );
-                }
-
-                final inventoryList = inventorySnapshot.data ?? [];
-                final allOrders = orderSnapshot.data ?? [];
-
-                // Perhitungan Ringkasan Beranda
-                final waitingCount = allOrders
-                    .where((order) => order.status == 'menunggu')
-                    .length;
-
-                final processingCount = allOrders
-                    .where((order) => order.status == 'diproses')
-                    .length;
-
-                final lowStockCount = inventoryList
-                    .where((item) => item.isLowStock)
-                    .length;
-
-                // 3 Pesanan Terbaru
-                final recentOrders = allOrders.take(3).toList();
-
-                return SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 24,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 1. Page Header (Judul & Tanggal)
-                      _buildPageHeader(todayFormatted),
-                      const SizedBox(height: 20),
-
-                      // 2. Kartu Sapaan Staf Dapur (.welcome)
-                      _buildWelcomeCard(),
-                      const SizedBox(height: 28),
-
-                      // 3. Section Title: Ringkasan Dapur (.section-title)
-                      const Text(
-                        'Ringkasan Dapur',
-                        style: TextStyle(
-                          color: AppColors.charcoal,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.2,
+                    if (isInventoryLoading && isOrderLoading) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(40),
+                          child: CupertinoActivityIndicator(radius: 14),
                         ),
-                      ),
-                      const SizedBox(height: 14),
+                      );
+                    }
 
-                      // 4. Grid Ringkasan (.summary-grid)
-                      _buildSummaryGrid(
-                        waitingCount: waitingCount,
-                        processingCount: processingCount,
-                        lowStockCount: lowStockCount,
-                      ),
-                      const SizedBox(height: 28),
+                    final inventoryList = inventorySnapshot.data ?? [];
+                    final allOrders = orderSnapshot.data ?? [];
+                    final allRequests = requestSnapshot.data ?? [];
 
-                      // 5. Section Title: Aktivitas Terbaru (.section-title)
-                      const Text(
-                        'Aktivitas terbaru',
-                        style: TextStyle(
-                          color: AppColors.charcoal,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
+                    final waitingCount = allOrders
+                        .where((order) => order.status == 'menunggu')
+                        .length;
 
-                      // 6. Daftar Pesanan Terbaru (.list)
-                      _buildRecentOrdersList(recentOrders),
-                    ],
-                  ),
+                    final processingCount = allOrders
+                        .where((order) => order.status == 'diproses')
+                        .length;
+
+                    final lowStockCount =
+                        inventoryList.where((item) => item.isLowStock).length;
+
+                    final activeRequestCount = allRequests
+                        .where((req) => req.isWaiting || req.isSent)
+                        .length;
+
+                    final recentOrders = allOrders.take(3).toList();
+
+                    return SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 24,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 1. Page Header (Judul & Tanggal)
+                          _buildPageHeader(todayFormatted),
+                          const SizedBox(height: 20),
+
+                          // 2. Kartu Sapaan Staf Dapur (.welcome)
+                          _buildWelcomeCard(),
+                          const SizedBox(height: 28),
+
+                          // 3. Section Title: Ringkasan Dapur (.section-title)
+                          const Text(
+                            'Ringkasan Dapur',
+                            style: TextStyle(
+                              color: AppColors.charcoal,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 4. Grid Ringkasan (.summary-grid)
+                          _buildSummaryGrid(
+                            waitingCount: waitingCount,
+                            processingCount: processingCount,
+                            lowStockCount: lowStockCount,
+                          ),
+
+                          if (activeRequestCount > 0) ...[
+                            const SizedBox(height: 12),
+                            _buildRequestBanner(activeRequestCount, allRequests),
+                          ],
+
+                          const SizedBox(height: 28),
+
+                          // 5. Section Title: Aktivitas Terbaru (.section-title)
+                          const Text(
+                            'Aktivitas terbaru',
+                            style: TextStyle(
+                              color: AppColors.charcoal,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 6. Daftar Pesanan Terbaru (.list)
+                          _buildRecentOrdersList(recentOrders),
+                        ],
+                      ),
+                    );
+                  },
                 );
               },
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRequestBanner(
+    int activeCount,
+    List<KitchenRequestModel> requests,
+  ) {
+    final sentCount = requests.where((r) => r.isSent).length;
+    final text = sentCount > 0
+        ? '$sentCount kiriman bahan dari Gudang menunggu konfirmasi'
+        : '$activeCount permintaan bahan sedang diproses Gudang';
+
+    return InkWell(
+      onTap: () {
+        if (widget.onOpenRequests != null) {
+          widget.onOpenRequests!();
+        } else {
+          widget.onNavigateToTab?.call(2);
+        }
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.sageTint,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              CupertinoIcons.cube_box,
+              size: 18,
+              color: AppColors.evergreen,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  color: AppColors.evergreen,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const Icon(
+              CupertinoIcons.chevron_right,
+              size: 16,
+              color: AppColors.evergreen,
+            ),
+          ],
         ),
       ),
     );
@@ -168,7 +264,8 @@ class KitchenHomePage extends StatelessWidget {
 
   // Kartu Sambutan Staf Dapur (.welcome di Figma)
   Widget _buildWelcomeCard() {
-    final staffName = user.name.trim().isNotEmpty ? user.name : 'Staf Dapur';
+    final staffName =
+        widget.user.name.trim().isNotEmpty ? widget.user.name : 'Staf Dapur';
 
     return Container(
       width: double.infinity,
@@ -231,7 +328,13 @@ class KitchenHomePage extends StatelessWidget {
           child: _buildSummaryCard(
             count: waitingCount,
             label: 'Pesanan menunggu',
-            onTap: () => onNavigateToTab?.call(2), // Pindah ke tab Aktivitas
+            onTap: () {
+              if (widget.onOpenOrders != null) {
+                widget.onOpenOrders!(statusFilter: 'Menunggu');
+              } else {
+                widget.onNavigateToTab?.call(2);
+              }
+            },
           ),
         ),
         const SizedBox(width: 8),
@@ -239,7 +342,13 @@ class KitchenHomePage extends StatelessWidget {
           child: _buildSummaryCard(
             count: processingCount,
             label: 'Sedang diproses',
-            onTap: () => onNavigateToTab?.call(2), // Pindah ke tab Aktivitas
+            onTap: () {
+              if (widget.onOpenOrders != null) {
+                widget.onOpenOrders!(statusFilter: 'Diproses');
+              } else {
+                widget.onNavigateToTab?.call(2);
+              }
+            },
           ),
         ),
         const SizedBox(width: 8),
@@ -247,7 +356,7 @@ class KitchenHomePage extends StatelessWidget {
           child: _buildSummaryCard(
             count: lowStockCount,
             label: 'Stok perlu perhatian',
-            onTap: () => onNavigateToTab?.call(1), // Pindah ke tab Stok
+            onTap: () => widget.onNavigateToTab?.call(1),
           ),
         ),
       ],
@@ -342,7 +451,6 @@ class KitchenHomePage extends StatelessWidget {
 
     return Column(
       children: orders.map((order) {
-        // Ambil nama menu dari item pertama
         String menuTitle = 'Pesanan';
         int totalPortions = 0;
 
@@ -358,12 +466,19 @@ class KitchenHomePage extends StatelessWidget {
         }
 
         final timeFormatted = formatOrderDateTime(order.createdAt);
-        final subtitle = '${order.orderNumber} · $totalPortions porsi · $timeFormatted';
+        final subtitle =
+            '${order.orderNumber} · $totalPortions porsi · $timeFormatted';
 
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           child: InkWell(
-            onTap: () => onNavigateToTab?.call(2), // Arahkan ke tab Aktivitas
+            onTap: () {
+              if (widget.onOpenOrders != null) {
+                widget.onOpenOrders!(orderId: order.id);
+              } else {
+                widget.onNavigateToTab?.call(2);
+              }
+            },
             borderRadius: BorderRadius.circular(16),
             child: Container(
               constraints: const BoxConstraints(minHeight: 78),
@@ -412,7 +527,7 @@ class KitchenHomePage extends StatelessWidget {
     );
   }
 
-  Widget _buildErrorState(BuildContext context) {
+  Widget _buildErrorState() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -442,10 +557,28 @@ class KitchenHomePage extends StatelessWidget {
                 fontSize: 13,
               ),
             ),
+            const SizedBox(height: 14),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  _inventoryStream =
+                      _inventoryService.getInventoryByLocation('Dapur');
+                  _ordersStream = _orderService.getAllOrders();
+                  _requestsStream = _requestService.getAllRequests();
+                });
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.evergreen,
+                foregroundColor: AppColors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Coba Lagi'),
+            ),
           ],
         ),
       ),
     );
   }
 }
-
