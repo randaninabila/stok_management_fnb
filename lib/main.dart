@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
 import 'utils/app_theme.dart';
+import 'utils/firebase_emulator_config.dart';
 
 import 'screens/splash/splash_screen.dart';
 import 'screens/auth/register_page.dart';
@@ -14,6 +15,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await FirebaseEmulatorConfig.configureDefaultApp();
 
   runApp(const NuTrackApp());
 }

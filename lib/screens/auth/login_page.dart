@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 
@@ -296,46 +295,6 @@ class _LoginPageState extends State<LoginPage> {
                               'Login',
                               style: TextStyle(fontSize: 15),
                             ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  const Center(
-                    child: Text(
-                      'Or',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Google Login - akan diintegrasikan nanti
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: OutlinedButton(
-                      onPressed: null,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        disabledBackgroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        side: const BorderSide(
-                          color: Colors.black,
-                        ),
-                      ),
-                      child: const Text(
-                        'Google Sign-In (Coming Soon)',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                     ),
                   ),
 

@@ -87,17 +87,33 @@ class AppHeader extends StatelessWidget {
                   ),
                   if (notificationCount > 0)
                     Positioned(
-                      top: 0,
-                      right: 0,
+                      top: -4,
+                      right: -6,
                       child: Container(
-                        width: 8,
-                        height: 8,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.statusError,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: AppColors.white,
                             width: 1.5,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            notificationCount > 99 ? '99+' : '$notificationCount',
+                            style: const TextStyle(
+                              color: AppColors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),

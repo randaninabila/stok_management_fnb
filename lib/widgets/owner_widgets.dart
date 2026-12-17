@@ -1,6 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../models/notification_model.dart';
 import '../models/purchase_request_model.dart';
+import '../screens/notifications/notifications_page.dart';
+import '../services/notification_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_formatters.dart';
 import '../utils/stock_status.dart';
@@ -89,10 +93,18 @@ class OwnerTheme extends StatelessWidget {
 // ======================================================
 
 class OwnerHeader extends StatelessWidget {
-  const OwnerHeader({super.key});
+  const OwnerHeader({
+    super.key,
+    this.onOpenReference,
+  });
+
+  final void Function(NotificationModel notification)? onOpenReference;
 
   @override
   Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final notificationService = NotificationService();
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       decoration: const BoxDecoration(
@@ -118,10 +130,71 @@ class OwnerHeader extends StatelessWidget {
             },
           ),
           const Spacer(),
-          const Icon(
-            Icons.notifications_none_rounded,
-            size: 26,
-            color: AppColors.ownerText,
+          StreamBuilder<int>(
+            stream: notificationService.getUnreadCount(uid),
+            builder: (context, snapshot) {
+              final unreadCount = snapshot.data ?? 0;
+              return InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => NotificationsPage(
+                        userRole: 'owner',
+                        onOpenReference: onOpenReference,
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(
+                        Icons.notifications_none_rounded,
+                        size: 26,
+                        color: AppColors.ownerText,
+                      ),
+                      if (unreadCount > 0)
+                        Positioned(
+                          top: -4,
+                          right: -4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.statusError,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                unreadCount > 99 ? '99+' : '$unreadCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),

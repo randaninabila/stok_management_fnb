@@ -4,8 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../firebase_options.dart';
-
 import '../models/user_model.dart';
+import '../utils/firebase_emulator_config.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -44,6 +44,8 @@ class AuthService {
         options: DefaultFirebaseOptions.currentPlatform,
       );
     }
+
+    await FirebaseEmulatorConfig.configureSecondaryApp(registerApp);
 
     final registerAuth = FirebaseAuth.instanceFor(app: registerApp);
     final registerStore = FirebaseFirestore.instanceFor(app: registerApp);

@@ -113,7 +113,26 @@ class _DashboardTab extends StatelessWidget {
       builder: (context, _) {
         return Column(
           children: [
-            const OwnerHeader(),
+            OwnerHeader(
+              onOpenReference: (notification) {
+                if (notification.referenceType == 'purchase_request' &&
+                    notification.referenceId.isNotEmpty) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => OwnerPurchaseRequestDetailPage(
+                        store: store,
+                        requestId: notification.referenceId,
+                        onSelectTab: onSelectTab,
+                      ),
+                    ),
+                  );
+                } else if (notification.referenceType == 'stock_alert' ||
+                    notification.type == 'stock_alert') {
+                  onSelectTab(1);
+                }
+              },
+            ),
             Expanded(child: _buildBody(context)),
           ],
         );
